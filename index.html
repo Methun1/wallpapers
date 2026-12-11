@@ -147,7 +147,7 @@
   </div>
   <div class="card">
     <h2>More photos: free keys (optional)</h2>
-    <p><b>Unsplash</b> has millions of photos with search and categories, but asks each app for a free key. Without a key you still get Picsum, Wikimedia and NASA.</p>
+    <p><b>Unsplash</b> has millions of photos with search and categories, but asks each app for a free key. Without a key you still get Picsum, Wikimedia, NASA and Paintings.</p>
     <p><b>Unsplash:</b> unsplash.com/developers → Register as a developer → <b>New Application</b> → accept the terms → name it "My wallpapers" → copy the <b>Access Key</b>.</p>
     <div class="keyrow"><input id="kUnsplash" placeholder="Unsplash Access Key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <p style="margin-top:14px"><b>Pexels</b> (optional): Pexels has paused new API keys. If you already have one, paste it here; otherwise leave this empty.</p>
@@ -158,8 +158,8 @@
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 5</b> · 11 Dec 2026</p>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Bing daily pictures (© their owners), Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 6</b> · 11 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Bing daily pictures (© their owners), NASA Image Library (public domain), Art Institute of Chicago (CC0), Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -196,11 +196,12 @@ const SOURCES = {
   games:    { name: 'Games', wh: '110', base: 'video games', cats: ['', 'Elden Ring', 'Cyberpunk 2077', 'Minecraft', 'Zelda', 'God of War', 'GTA', 'Genshin Impact', 'Red Dead Redemption', 'Valorant', 'Hollow Knight'] },
   movies:   { name: 'Movies', wh: '111', base: 'movies', cats: ['', 'Marvel', 'Star Wars', 'Batman', 'Interstellar', 'Dune', 'Harry Potter', 'Lord of the Rings', 'Spider-Man', 'Blade Runner', 'Studio Ghibli'] },
   bing:     { name: 'Bing', sync: true },
+  nasa:     { name: 'Space · NASA', cats: ['', 'Galaxy', 'Nebula', 'Earth from space', 'Planets', 'Moon', 'Hubble', 'Webb', 'Aurora', 'Saturn', 'Mars'] },
+  paint:    { name: 'Paintings', cats: ['', 'Landscape', 'Monet', 'Van Gogh', 'Hokusai', 'Flowers', 'Sea', 'Night', 'Japanese prints', 'Mountains', 'Garden'] },
   wiki:     { name: 'Wikimedia' },
-  nasa:     { name: 'Space · NASA' },
   picsum:   { name: 'Picsum' }
 };
-const PAGED = new Set(['unsplash', 'pexels', 'art', 'anime', 'games', 'movies']);
+const PAGED = new Set(['unsplash', 'pexels', 'art', 'anime', 'games', 'movies', 'nasa', 'paint']);
 let SYNC = store.get('sync', '');           // Wallpaper Sync script address (for Wallhaven)
 
 // Older saved photos (before sources existed) were all Picsum.
@@ -249,6 +250,15 @@ function getPexels(q) {
 // if too few come back, square and wide ones fill in (iPhone fills the screen from the middle).
 // If the category gives nothing, Wikipedia's "Picture of the day" for random dates is used instead.
 function getWiki() {
+  if (SYNC) return fetch(SYNC + '?api=wiki').then(r => r.json()).then(d => {
+    if (d.error) throw new Error(d.error);
+    if (!d.data) return getWikiDirect();                           // older script without Wikimedia
+    if (!d.data.length) throw new Error('Wikimedia gave no pictures' + (d.notes && d.notes.length ? ': ' + d.notes.join('; ') : ''));
+    return d.data.map(w => ({ src: 'wiki', id: 'wk' + w.id, author: w.author, thumb: w.thumb, full: w.full, link: w.link }));
+  }).catch(e => getWikiDirect().catch(() => { throw e; }));
+  return getWikiDirect();
+}
+function getWikiDirect() {
   const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=categorymembers' +
     '&gcmtitle=' + encodeURIComponent('Category:Featured pictures on Wikimedia Commons') + '&gcmtype=file&gcmlimit=50' +
     '&gcmsort=timestamp&gcmdir=asc&prop=imageinfo&iiprop=url|size|user&iiurlwidth=1920&gcmstart=';
@@ -289,23 +299,50 @@ function getPotd() {
       link: im.file_page || 'https://commons.wikimedia.org' })));
 }
 
-// NASA Astronomy Picture of the Day (most are wide: iPhone fills the screen from the middle).
-function getNasa() {
-  return fetch('https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY&count=40&thumbs=false').then(r => {
-    if (r.status === 429) throw new Error('NASA limit reached for this hour');
-    return r.json();
-  }).then(a => (Array.isArray(a) ? a : []).filter(p => p.media_type === 'image' && /\.(jpe?g|png)$/i.test(p.hdurl || p.url)).map(p => ({
-    src: 'nasa', id: 'na' + p.date, author: (p.copyright || 'NASA').replace(/\s+/g, ' ').trim() + ' · ' + p.title,
-    thumb: nasaUrl(p.url), thumb2: p.url, full: nasaUrl(p.hdurl || p.url), link: 'https://science.nasa.gov/apod/' })));
+// NASA Image and Video Library: NASA's public archive (public domain). The grid uses the small
+// preview; the wallpaper uses the 1920-pixel "large" JPG (originals are sometimes TIFF files).
+const safeUrl = u => { try { return encodeURI(decodeURI(u)); } catch (e) { return u.replace(/ /g, '%20'); } };
+const NASA_DEFAULT = ['galaxy', 'nebula', 'hubble', 'earth from space', 'jupiter', 'saturn', 'aurora', 'star cluster', 'webb'];
+function getNasa(q) {
+  const words = q || CAT || NASA_DEFAULT[rnd(NASA_DEFAULT.length)];
+  return fetch('https://images-api.nasa.gov/search?media_type=image&page_size=100&page=' + pageNo + '&q=' + encodeURIComponent(words))
+    .then(r => { if (!r.ok) throw new Error('NASA replied ' + r.status); return r.json(); })
+    .then(d => {
+      const tall = [], other = [];
+      ((d.collection && d.collection.items) || []).forEach(it => {
+        const info = (it.data && it.data[0]) || {}, links = it.links || [];
+        const pick = re => links.find(l => re.test(l.href || ''));
+        const prev = pick(/~(thumb|small|medium)\.jpg$/i), large = pick(/~large\.jpg$/i), orig = pick(/~orig\.(jpe?g|png)$/i);
+        const big = large || orig || pick(/~medium\.jpg$/i);
+        if (!prev || !big) return;
+        const ref = links.find(l => l.width && l.height) || {};
+        const p = { src: 'nasa', id: 'nl' + info.nasa_id, author: (info.title || 'NASA').slice(0, 70) + ' · NASA',
+          thumb: safeUrl(prev.href), full: safeUrl(big.href),
+          link: 'https://images.nasa.gov/details/' + encodeURIComponent(info.nasa_id || '') };
+        (ref.height >= ref.width * 1.1 ? tall : other).push(p);
+      });
+      return shuffleArr(tall).concat(shuffleArr(other));    // tall ones first; wide ones are filled from the middle
+    });
 }
-// In 2026 the APOD pictures moved from apod.nasa.gov/apod/image/YYMM/name
-// to assets.science.nasa.gov/content/dam/science/cds/apod/apod/YYYY/month/name.
-const MONTHS_EN = ['january','february','march','april','may','june','july','august','september','october','november','december'];
-function nasaUrl(u) {
-  const m = /apod\.nasa\.gov\/apod\/image\/(\d\d)(\d\d)\/(.+)$/.exec(u || '');
-  if (!m) return u;
-  const yy = Number(m[1]), year = (yy > 90 ? 1900 : 2000) + yy;
-  return `https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/${year}/${MONTHS_EN[Number(m[2]) - 1]}/${m[3]}`;
+
+// Art Institute of Chicago: public-domain paintings and prints (CC0), served at any size by its image service.
+function getPaint(q) {
+  const words = q || CAT || ['landscape', 'impressionism', 'flowers', 'sea', 'japanese print', 'garden', 'night', 'mountain'][rnd(8)];
+  const url = 'https://api.artic.edu/api/v1/artworks/search?q=' + encodeURIComponent(words) +
+    '&query[term][is_public_domain]=true&fields=id,title,artist_title,image_id,thumbnail&limit=60&page=' + pageNo;
+  return fetch(url).then(r => { if (!r.ok) throw new Error('Art Institute replied ' + r.status); return r.json(); }).then(d => {
+    const tall = [], other = [];
+    (d.data || []).forEach(a => {
+      if (!a.image_id) return;
+      const iiif = 'https://www.artic.edu/iiif/2/' + a.image_id;
+      const p = { src: 'paint', id: 'ai' + a.id, author: (a.title || '') + (a.artist_title ? ' · ' + a.artist_title : ''),
+        thumb: iiif + '/full/400,/0/default.jpg', full: iiif + '/full/1686,/0/default.jpg', thumb2: iiif + '/full/843,/0/default.jpg',
+        link: 'https://www.artic.edu/artworks/' + a.id };
+      const t = a.thumbnail || {};
+      (t.height && t.width && t.height >= t.width ? tall : other).push(p);
+    });
+    return tall.concat(other);
+  });
 }
 
 const whSeed = {};
@@ -338,10 +375,11 @@ function fetchSource(src, q) {
   if (src === 'unsplash') return getUnsplash(q || CAT);
   if (src === 'pexels') return getPexels(q || CAT);
   if (src === 'wiki') return getWiki();
-  if (src === 'nasa') return getNasa();
+  if (src === 'nasa') return getNasa(q);
+  if (src === 'paint') return getPaint(q);
   if (src === 'picsum') return getPicsum();
   // Mixed: every source that is set up, taking turns, so no source crowds out the others
-  const parts = [getPicsum(), getWiki()];
+  const parts = [getPicsum(), getWiki(), getNasa(), getPaint()];
   if (KEYS.unsplash) parts.push(getUnsplash(q || CAT));
   if (KEYS.pexels) parts.push(getPexels(q || CAT));
   if (SYNC) { parts.push(getWallhaven('art')); parts.push(getBing()); }
@@ -415,7 +453,7 @@ function tileFail(img) {
   if (all.length && [...all].every(t => t.style.display === 'none') && !$('grid').querySelector('.empty'))
     $('grid').insertAdjacentHTML('beforeend', `<div class="empty" style="grid-column:1/-1">The pictures from ${esc((SOURCES[SRC] || {}).name || 'this source')} would not load. Try ↻ or another source.</div>`);
 }
-const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies', bing: 'Bing' };
+const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies', bing: 'Bing', paint: 'Painting' };
 function drawTiles(items, append) {
   const nowId = hist[0] && hist[0].id, start = append ? $('grid').querySelectorAll('.tile').length : 0;
   if (!start) list = [];                       // a fresh grid starts a fresh list, so tile k is always list[k]
@@ -466,9 +504,13 @@ function openView(i) {
   $('view').hidden = false; $('view').classList.remove('hideui'); clockTick();
   $('vImg').src = p.thumb; $('vImg').onerror = p.thumb2 ? () => { $('vImg').onerror = null; $('vImg').src = p.thumb2; } : null;
   const big = new Image(); big.onload = () => { if (list[cur] && list[cur].id === p.id) $('vImg').src = big.src; }; big.src = p.full;
-  const srcName = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia Commons', nasa: 'NASA APOD', picsum: 'Unsplash',
+  // If the large picture fails (e.g. a painting not available at 1686 px), the wallpaper uses the smaller one.
+  big.onerror = () => { if (p.thumb2 && p.src === 'paint') { p.full = p.thumb2; } };
+  const srcName = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia Commons', nasa: 'NASA Image Library', paint: 'Art Institute of Chicago', picsum: 'Unsplash',
     art: 'via Wallhaven', anime: 'via Wallhaven', games: 'via Wallhaven', movies: 'via Wallhaven', bing: 'Bing' }[p.src];
-  $('vCredit').innerHTML = p.src === 'bing'
+  $('vCredit').innerHTML = p.src === 'nasa' || p.src === 'paint'
+    ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a> · ${srcName}`
+    : p.src === 'bing'
     ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a>`
     : p.author === 'Wallhaven'
     ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Open on Wallhaven</a> · artwork belongs to its creators`
