@@ -174,14 +174,19 @@
     <div class="keyrow"><input id="kAlpha" placeholder="Alpha Coders API key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <p style="margin-top:14px"><b>Wallpapers.com</b> works without a key. A free key (wallpapers.com → sign in → account → API keys) only raises its speed limit.</p>
     <div class="keyrow"><input id="kWpcom" placeholder="Wallpapers.com API key (optional)" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <p style="margin-top:14px"><b>Pixabay</b>: free account at pixabay.com → open <b>pixabay.com/api/docs</b> while logged in → your key is shown in the "key" parameter. (Free keys give pictures up to 1280 px tall, a little softer than the others.)</p>
+    <div class="keyrow"><input id="kPixabay" placeholder="Pixabay API key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <p style="margin-top:14px"><b>DeviantArt</b> (needs the Wallpaper Sync script too): log in at deviantart.com → open <b>deviantart.com/developers/apps</b> → <b>Register your Application</b> → any name, OAuth2 grant type "Client Credentials", agree to the terms → Save → copy the <b>client_id</b> and <b>client_secret</b>. Only artwork whose artist allows downloads is shown.</p>
+    <div class="keyrow"><input id="kDaId" placeholder="DeviantArt client_id" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div class="keyrow"><input id="kDaSecret" placeholder="DeviantArt client_secret" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <button class="btn plain" id="saveKeys">Save keys</button>
   </div>
   <div class="card">
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 11</b> · 11 Dec 2026</p>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Alpha Coders (phone wallpapers, private personal use; © their owners), Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Art Institute of Chicago (CC0), Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 12</b> · 11 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: DeviantArt artists (downloads allowed by the artist), Openverse (Creative Commons; licence shown), Pixabay, Google Earth View, The Metropolitan Museum of Art (public domain), Alpha Coders (phone wallpapers, private personal use; © their owners), Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Art Institute of Chicago (CC0), Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -219,6 +224,11 @@ const SOURCES = {
   movies:   { name: 'Movies', wh: '111', base: 'movies', cats: ['', 'Marvel', 'Star Wars', 'Batman', 'Interstellar', 'Dune', 'Harry Potter', 'Lord of the Rings', 'Spider-Man', 'Blade Runner', 'Studio Ghibli'] },
   alpha:    { name: 'Alpha Coders', alpha: true, cats: ['', 'Nature', 'Anime', 'Games', 'Movies', 'Cars', 'Space', 'Abstract', 'Minimalist', 'Dark', 'Superheroes', 'Islamic'] },
   wpcom:    { name: 'Wallpapers.com', cats: ['', 'Aesthetic', 'Anime', 'Dark', 'Black', 'Nature', 'Cool', 'Cute', 'Space', 'Islamic', 'Cars', 'Marvel'] },
+  da:       { name: 'DeviantArt', da: true, cats: ['', 'iPhone', 'AMOLED', 'Anime', 'Fantasy', 'Landscape', 'Minimalism', 'Abstract', 'Sci-fi', 'Pixel art', 'Space'] },
+  openverse:{ name: 'Openverse', cats: ['', 'Nature', 'Mountains', 'Sea', 'Forest', 'Sky', 'Flowers', 'City', 'Night', 'Autumn', 'Snow'] },
+  pixabay:  { name: 'Pixabay', key: 'pixabay', cats: ['', 'Nature', 'Dark', 'Flowers', 'Sky', 'Abstract', 'Space', 'Mosque', 'Ocean', 'Forest', 'Minimal'] },
+  earth:    { name: 'Earth View' },
+  met:      { name: 'The Met', cats: ['', 'Landscape', 'Flowers', 'Japanese', 'Sea', 'Night', 'Mountains', 'Birds', 'Impressionism', 'Islamic art', 'Garden'] },
   bing:     { name: 'Bing', sync: true },
   nasa:     { name: 'Space · NASA', cats: ['', 'Galaxy', 'Nebula', 'Earth from space', 'Planets', 'Moon', 'Hubble', 'Webb', 'Aurora', 'Saturn', 'Mars'] },
   paint:    { name: 'Paintings', cats: ['', 'Landscape', 'Monet', 'Van Gogh', 'Hokusai', 'Flowers', 'Sea', 'Night', 'Japanese prints', 'Mountains', 'Garden'] },
@@ -228,8 +238,8 @@ const SOURCES = {
 // Which sources Mixed uses (⚙︎ → Mixed shows). All on unless switched off.
 let mixOff = new Set(store.get('mixOff', []));
 const mixOn = k => !mixOff.has(k);
-const available = k => SOURCES[k] && (SOURCES[k].key ? !!KEYS[SOURCES[k].key] : true) && ((SOURCES[k].wh || SOURCES[k].sync || SOURCES[k].alpha) ? !!SYNC : true) && (SOURCES[k].alpha ? !!KEYS.alpha : true);
-const PAGED = new Set(['unsplash', 'pexels', 'art', 'anime', 'games', 'movies', 'nasa', 'paint', 'alpha']);
+const available = k => SOURCES[k] && (SOURCES[k].key ? !!KEYS[SOURCES[k].key] : true) && ((SOURCES[k].wh || SOURCES[k].sync || SOURCES[k].alpha || SOURCES[k].da) ? !!SYNC : true) && (SOURCES[k].alpha ? !!KEYS.alpha : true) && (SOURCES[k].da ? !!(KEYS.daId && KEYS.daSecret) : true);
+const PAGED = new Set(['unsplash', 'pexels', 'art', 'anime', 'games', 'movies', 'nasa', 'paint', 'alpha', 'da', 'openverse', 'pixabay', 'met']);
 let SYNC = store.get('sync', '');           // Wallpaper Sync script address (for Wallhaven)
 
 // Older saved photos (before sources existed) were all Picsum.
@@ -435,7 +445,64 @@ function getWpcom(q, inMix) {
   return next(0);
 }
 
+// ---- DeviantArt (through the Wallpaper Sync script; only art whose artist allows downloads)
+const DA_TAGS = { '': 'phonewallpaper', 'iPhone': 'iphonewallpaper', 'AMOLED': 'amoledwallpaper', 'Anime': 'animewallpaper', 'Fantasy': 'fantasylandscape',
+  'Landscape': 'landscapewallpaper', 'Minimalism': 'minimalistwallpaper', 'Abstract': 'abstractwallpaper', 'Sci-fi': 'scifiart', 'Pixel art': 'pixelartwallpaper', 'Space': 'spaceart' };
+function getDa(q, inMix) {
+  if (!SYNC) return Promise.reject(new Error('needsync'));
+  if (!(KEYS.daId && KEYS.daSecret)) return Promise.reject(new Error('needkey'));
+  const tag = q ? q.toLowerCase().replace(/[^a-z0-9]/g, '') : DA_TAGS[inMix ? '' : CAT] || 'phonewallpaper';
+  const params = { api: 'da', cid: KEYS.daId, secret: KEYS.daSecret, tag: tag, offset: (pageNo - 1) * 24 };
+  return fetch(SYNC + '?' + new URLSearchParams(params).toString()).then(r => r.json()).then(d => {
+    if (d.error) throw new Error(d.error);
+    if (!d.data) throw new Error('Update the Wallpaper Sync script (new version) to use DeviantArt');
+    return d.data.map(x => ({ src: 'da', id: 'da' + x.id, author: x.by, name: x.title, thumb: x.thumb, full: x.full, link: x.page }));
+  });
+}
+// ---- Openverse: openly licensed photos and art, tall only (no key)
+function getOpenverse(q, inMix) {
+  const words = q || (inMix ? '' : CAT) || ['landscape', 'nature', 'sunset', 'mountains', 'sky'][rnd(5)];
+  return fetch('https://api.openverse.org/v1/images/?aspect_ratio=tall&size=large&mature=false&page_size=20&page=' + Math.min(pageNo, 12) + '&q=' + encodeURIComponent(words))
+    .then(r => { if (r.status === 429) throw new Error('Openverse is busy, try again in a minute'); if (!r.ok) throw new Error('Openverse replied ' + r.status); return r.json(); })
+    .then(d => (d.results || []).filter(x => x.url && /\.(jpe?g|png)(\?|$)/i.test(x.url)).map(x => ({ src: 'openverse', id: 'ov' + x.id,
+      author: (x.title || '') + (x.creator ? ' · ' + x.creator : ''), lic: (x.license || '').toUpperCase(), thumb: x.thumbnail || x.url, full: x.url, link: x.foreign_landing_url || 'https://openverse.org' })));
+}
+// ---- Pixabay: free key, vertical only. The free key gives pictures up to 1280 px tall.
+function getPixabay(q, inMix) {
+  if (!KEYS.pixabay) return Promise.reject(new Error('needkey'));
+  const words = q || (inMix ? '' : CAT);
+  const url = 'https://pixabay.com/api/?key=' + encodeURIComponent(KEYS.pixabay) + '&orientation=vertical&safesearch=true&per_page=60&page=' + pageNo +
+    (words ? '&q=' + encodeURIComponent(words) : '&editors_choice=true') + '&order=popular';
+  return fetch(url).then(r => { if (r.status === 400) throw new Error('Pixabay did not accept the key'); if (r.status === 429) throw new Error('Pixabay is busy, try again in a minute'); return r.json(); })
+    .then(d => (d.hits || []).map(x => ({ src: 'pixabay', id: 'pb' + x.id, author: x.user || 'Pixabay', thumb: x.webformatURL, full: x.largeImageURL, link: x.pageURL })));
+}
+// ---- Google Earth View: satellite landscapes Google offers as wallpapers (list published on GitHub)
+let earthList = null;
+function getEarth() {
+  const ready = earthList ? Promise.resolve(earthList) : fetch('https://raw.githubusercontent.com/limhenry/earthview/master/earthview.json')
+    .then(r => { if (!r.ok) throw new Error('Earth View list replied ' + r.status); return r.json(); })
+    .then(a => (earthList = (Array.isArray(a) ? a : []).filter(x => x && x.image)));
+  return ready.then(a => shuffleArr(a.slice()).slice(0, 60).map(x => ({ src: 'earth', id: 'ev' + x.image.replace(/\D/g, ''),
+    author: [x.region, x.country].filter(Boolean).join(', ') || 'Earth', thumb: x.image, full: x.image, link: x.map || 'https://earthview.withgoogle.com' })));
+}
+// ---- The Met: public-domain works from the Metropolitan Museum of Art (no key)
+const metIds = {};
+function getMet(q, inMix) {
+  const words = q || (inMix ? '' : CAT) || ['landscape', 'flowers', 'japanese woodblock', 'sea', 'mountains', 'garden'][rnd(6)];
+  const ids = metIds[words] ? Promise.resolve(metIds[words]) : fetch('https://collectionapi.metmuseum.org/public/collection/v1/search?hasImages=true&q=' + encodeURIComponent(words))
+    .then(r => r.json()).then(d => (metIds[words] = shuffleArr((d.objectIDs || []).slice(0, 400))));
+  return ids.then(all => Promise.all(all.slice((pageNo - 1) * 24, pageNo * 24).map(id =>
+      fetch('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + id).then(r => r.ok ? r.json() : null).catch(() => null))))
+    .then(objs => objs.filter(o => o && o.isPublicDomain && o.primaryImage).map(o => ({ src: 'met', id: 'mt' + o.objectID,
+      author: (o.title || '') + (o.artistDisplayName ? ' · ' + o.artistDisplayName : ''), thumb: o.primaryImageSmall || o.primaryImage, full: o.primaryImage, link: o.objectURL })));
+}
+
 function fetchSource(src, q) {
+  if (src === 'da') return getDa(q);
+  if (src === 'openverse') return getOpenverse(q);
+  if (src === 'pixabay') return getPixabay(q);
+  if (src === 'earth') return getEarth();
+  if (src === 'met') return getMet(q);
   if (src === 'wpcom') return getWpcom(q);
   if (src === 'alpha') return getAlpha(q);
   if (src === 'bing') return getBing();
@@ -459,6 +526,11 @@ function fetchSource(src, q) {
   if (on('bing')) parts.push(getBing());
   if (on('alpha')) parts.push(getAlpha('', true));
   if (on('wpcom')) parts.push(getWpcom('', true));
+  if (on('da')) parts.push(getDa('', true));
+  if (on('openverse')) parts.push(getOpenverse('', true));
+  if (on('pixabay')) parts.push(getPixabay('', true));
+  if (on('earth')) parts.push(getEarth());
+  if (on('met')) parts.push(getMet('', true));
   ['art', 'anime', 'games', 'movies'].forEach(k => { if (on(k)) parts.push(getWallhaven(k, '', true)); });
   if (!parts.length) return Promise.reject(new Error('Mixed has no sources switched on (⚙︎ → Mixed shows)'));
   return Promise.all(parts.map(p => p.catch(() => []))).then(rs => {
@@ -473,7 +545,7 @@ function fetchSource(src, q) {
 function drawPickers() {
   // Pexels has paused new keys, so its button only shows when a key was already entered.
   $('srcChips').innerHTML = Object.keys(SOURCES).filter(k => k !== 'pexels' || KEYS.pexels || SRC === 'pexels').map(k => {
-    const need = (SOURCES[k].key && !KEYS[SOURCES[k].key]) || ((SOURCES[k].wh || SOURCES[k].sync || SOURCES[k].alpha) && !SYNC) || (SOURCES[k].alpha && !KEYS.alpha);
+    const need = !available(k);
     return `<button data-s="${k}" class="${k === SRC ? 'on' : ''}${need ? ' need' : ''}">${SOURCES[k].name}</button>`;
   }).join('');
   const cats = SOURCES[SRC].cats || (SRC === 'mix' && (KEYS.unsplash || KEYS.pexels) ? PHOTO_CATS : null);
@@ -503,7 +575,7 @@ function newSuggestions() {
       ? `<div class="empty" style="grid-column:1/-1">${SOURCES[SRC].name} needs a free key.<br><br><button class="more" id="goKeys">Add the key</button></div>`
       : `<div class="empty" style="grid-column:1/-1">${esc(e.message || 'Could not reach the photo service')}.<br>Check the internet and tap ↻.</div>`;
     if ($('goSync')) $('goSync').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('syncIn').scrollIntoView({ block: 'center' }), 50); };
-    if ($('goKeys')) $('goKeys').onclick = () => { $('openHelp').onclick(); setTimeout(() => $(SRC === 'alpha' ? 'kAlpha' : 'kUnsplash').scrollIntoView({ block: 'center' }), 50); };
+    if ($('goKeys')) $('goKeys').onclick = () => { $('openHelp').onclick(); setTimeout(() => $({ alpha: 'kAlpha', pixabay: 'kPixabay', da: 'kDaId' }[SRC] || 'kUnsplash').scrollIntoView({ block: 'center' }), 50); };
   });
 }
 function more() {
@@ -531,7 +603,7 @@ function tileFail(img) {
   if (all.length && [...all].every(t => t.style.display === 'none') && !$('grid').querySelector('.empty'))
     $('grid').insertAdjacentHTML('beforeend', `<div class="empty" style="grid-column:1/-1">The pictures from ${esc((SOURCES[SRC] || {}).name || 'this source')} would not load. Try ↻ or another source.</div>`);
 }
-const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies', bing: 'Bing', paint: 'Painting', alpha: 'Alpha', wpcom: 'W.com' };
+const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies', bing: 'Bing', paint: 'Painting', alpha: 'Alpha', wpcom: 'W.com', da: 'DeviantArt', openverse: 'Openverse', pixabay: 'Pixabay', earth: 'Earth', met: 'The Met' };
 function drawTiles(items, append) {
   const nowId = hist[0] && hist[0].id, start = append ? $('grid').querySelectorAll('.tile').length : 0;
   if (!start) list = [];                       // a fresh grid starts a fresh list, so tile k is always list[k]
@@ -585,8 +657,12 @@ function openView(i) {
   // If the large picture fails (e.g. a painting not available at 1686 px), the wallpaper uses the smaller one.
   big.onerror = () => { if (p.thumb2 && p.src === 'paint') { p.full = p.thumb2; } };
   const srcName = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia Commons', nasa: 'NASA Image Library', paint: 'Art Institute of Chicago', picsum: 'Unsplash',
-    art: 'via Wallhaven', anime: 'via Wallhaven', games: 'via Wallhaven', movies: 'via Wallhaven', bing: 'Bing', alpha: 'Alpha Coders', wpcom: 'Wallpapers.com' }[p.src];
-  $('vCredit').innerHTML = p.src === 'wpcom'
+    art: 'via Wallhaven', anime: 'via Wallhaven', games: 'via Wallhaven', movies: 'via Wallhaven', bing: 'Bing', alpha: 'Alpha Coders', wpcom: 'Wallpapers.com', da: 'DeviantArt', openverse: 'Openverse', pixabay: 'Pixabay', earth: 'Google Earth View', met: 'The Metropolitan Museum of Art' }[p.src];
+  $('vCredit').innerHTML = p.src === 'da'
+    ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.name || 'Artwork')} by ${esc(p.author)}</a> · DeviantArt`
+    : ['openverse', 'pixabay', 'earth', 'met'].indexOf(p.src) >= 0
+    ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a> · ${srcName}${p.lic ? ' · ' + esc(p.lic) : ''}`
+    : p.src === 'wpcom'
     ? `${esc(p.author)} · <a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Wallpapers.com</a>`
     : p.src === 'alpha'
     ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Open on Alpha Coders</a>${p.author && p.author !== 'Alpha Coders' ? ' · shared by ' + esc(p.author) : ''}`
@@ -638,7 +714,7 @@ $('test').onclick = () => { store.set('setupSeen', true); setWallpaper(null); };
 
 /* ════════════ settings ════════════ */
 $('openHelp').onclick = () => { $('main').hidden = true; $('surprise').hidden = true; $('help').hidden = false; scrollTo(0, 0);
-  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('kAlpha').value = KEYS.alpha || ''; $('kWpcom').value = KEYS.wpcom || ''; $('syncIn').value = SYNC; drawMixChips(); };
+  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('kAlpha').value = KEYS.alpha || ''; $('kWpcom').value = KEYS.wpcom || ''; $('kPixabay').value = KEYS.pixabay || ''; $('kDaId').value = KEYS.daId || ''; $('kDaSecret').value = KEYS.daSecret || ''; $('syncIn').value = SYNC; drawMixChips(); };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => window.open(b.dataset.go, '_blank'));
 $('linkSet').onclick = () => {
   const u = $('linkIn').value.trim();
@@ -665,10 +741,12 @@ $('saveSync').onclick = () => {
 };
 $('closeHelp').onclick = () => { $('help').hidden = true; $('main').hidden = false; $('surprise').hidden = false; drawPickers(); if (!pool.length && TAB === 'new') newSuggestions(); };
 $('saveKeys').onclick = () => {
-  const hadAlpha = KEYS.alpha, hadUns = KEYS.unsplash;
-  KEYS = { unsplash: $('kUnsplash').value.trim(), pexels: $('kPexels').value.trim(), alpha: $('kAlpha').value.trim(), wpcom: $('kWpcom').value.trim() }; store.set('keys', KEYS);
+  const hadAlpha = KEYS.alpha, hadUns = KEYS.unsplash, hadKeys = Object.assign({}, KEYS);
+  KEYS = { unsplash: $('kUnsplash').value.trim(), pexels: $('kPexels').value.trim(), alpha: $('kAlpha').value.trim(), wpcom: $('kWpcom').value.trim(), pixabay: $('kPixabay').value.trim(), daId: $('kDaId').value.trim(), daSecret: $('kDaSecret').value.trim() }; store.set('keys', KEYS);
   toast('Keys saved'); pool = [];
-  if (KEYS.alpha && !hadAlpha) SRC = 'alpha';
+  if (KEYS.daId && KEYS.daSecret && !(hadKeys.daId && hadKeys.daSecret)) SRC = 'da';
+  else if (KEYS.pixabay && !hadKeys.pixabay) SRC = 'pixabay';
+  else if (KEYS.alpha && !hadAlpha) SRC = 'alpha';
   else if (KEYS.unsplash && !hadUns) SRC = 'unsplash';
   store.set('src', SRC); $('closeHelp').onclick(); showTab('new');
 };
