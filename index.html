@@ -135,6 +135,17 @@
     <p class="small">Change the name only if you named the shortcut differently.</p>
   </div>
   <div class="card">
+    <h2>Anime, games, movies, art (optional)</h2>
+    <p>These come from <b>Wallhaven</b>, a large free wallpaper site. Its search does not answer apps on other websites directly, so a small Google script asks on this app's behalf (only safe-for-work, phone-shaped wallpapers).</p>
+    <ol>
+      <li>script.google.com → <b>New project</b> → name it <b>Wallpaper Sync</b> → paste <code>WallpaperSync.gs</code> → Save.</li>
+      <li>Run <b>test</b> → allow access. The log should say it found some wallpapers.</li>
+      <li><b>Deploy → New deployment → Web app</b>: Execute as <b>Me</b>, access <b>Anyone</b> → copy the URL ending in <code>/exec</code>.</li>
+    </ol>
+    <div class="keyrow"><input id="syncIn" placeholder="Wallpaper Sync address (…/exec)" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <button class="btn plain" id="saveSync">Save</button>
+  </div>
+  <div class="card">
     <h2>More photos: free keys (optional)</h2>
     <p><b>Unsplash</b> has millions of photos with search and categories, but asks each app for a free key. Without a key you still get Picsum, Wikimedia and NASA.</p>
     <p><b>Unsplash:</b> unsplash.com/developers → Register as a developer → <b>New Application</b> → accept the terms → name it "My wallpapers" → copy the <b>Access Key</b>.</p>
@@ -147,7 +158,7 @@
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), and NASA APOD. Each photo shows its credit.</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -173,15 +184,22 @@ let pool = [], shown = 0, cur = -1, list = [], seen = new Set(store.get('seen2',
 /* ════════════ sources ════════════
    Every photo becomes { src, id, author, thumb, full, link, dl }.
    full is a direct picture address sized for this phone: the shortcut downloads it from there. */
+const PHOTO_CATS = ['', 'Nature', 'Minimal', 'Dark', 'Mountains', 'Ocean', 'City night', 'Mosque', 'Flowers', 'Abstract', 'Forest', 'Rain', 'Sky'];
+// Wallhaven sources (through the Wallpaper Sync script). cat: [label, search words]; '' = most popular.
 const SOURCES = {
   mix:      { name: 'Mixed' },
-  unsplash: { name: 'Unsplash', key: 'unsplash', cats: true },
-  pexels:   { name: 'Pexels', key: 'pexels', cats: true },
+  unsplash: { name: 'Unsplash', key: 'unsplash', cats: PHOTO_CATS },
+  pexels:   { name: 'Pexels', key: 'pexels', cats: PHOTO_CATS },
+  art:      { name: 'Art & 3D', wh: '111', base: 'digital art', cats: ['', 'Abstract', 'Minimalism', '3D', 'AMOLED', 'Gradient', 'Landscape', 'Space art', 'Neon', 'Pixel art', 'Illustration'] },
+  anime:    { name: 'Anime', wh: '010', base: '', cats: ['', 'Scenery', 'Studio Ghibli', 'Your Name', 'Naruto', 'One Piece', 'Demon Slayer', 'Jujutsu Kaisen', 'Attack on Titan', 'Dragon Ball', 'Makoto Shinkai'] },
+  games:    { name: 'Games', wh: '110', base: 'video games', cats: ['', 'Elden Ring', 'Cyberpunk 2077', 'Minecraft', 'Zelda', 'God of War', 'GTA', 'Genshin Impact', 'Red Dead Redemption', 'Valorant', 'Hollow Knight'] },
+  movies:   { name: 'Movies', wh: '111', base: 'movies', cats: ['', 'Marvel', 'Star Wars', 'Batman', 'Interstellar', 'Dune', 'Harry Potter', 'Lord of the Rings', 'Spider-Man', 'Blade Runner', 'Studio Ghibli'] },
   wiki:     { name: 'Wikimedia' },
   nasa:     { name: 'Space · NASA' },
   picsum:   { name: 'Picsum' }
 };
-const CATS = ['', 'Nature', 'Minimal', 'Dark', 'Mountains', 'Ocean', 'City night', 'Mosque', 'Flowers', 'Abstract', 'Forest', 'Rain', 'Sky'];
+const PAGED = new Set(['unsplash', 'pexels', 'art', 'anime', 'games', 'movies']);
+let SYNC = store.get('sync', '');           // Wallpaper Sync script address (for Wallhaven)
 
 // Older saved photos (before sources existed) were all Picsum.
 function fix(p) { return p && p.full ? p : picsumPhoto({ id: p.id, author: p.author }); }
@@ -231,7 +249,7 @@ function getPexels(q) {
 function getWiki() {
   const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=categorymembers' +
     '&gcmtitle=' + encodeURIComponent('Category:Featured pictures on Wikimedia Commons') + '&gcmtype=file&gcmlimit=50' +
-    '&gcmsort=timestamp&gcmdir=asc&prop=imageinfo&iiprop=url|size|user&iiurlwidth=' + W + '&gcmstart=';
+    '&gcmsort=timestamp&gcmdir=asc&prop=imageinfo&iiprop=url|size|user&iiurlwidth=1920&gcmstart=';
   const starts = [0, 1, 2, 3].map(() => `${2008 + rnd(17)}-${String(1 + rnd(12)).padStart(2, '0')}-01T00:00:00Z`);
   let lastErr = '';
   return Promise.all(starts.map(st => fetch(api + st).then(r => r.json())
@@ -242,9 +260,8 @@ function getWiki() {
       rs.forEach(d => Object.values((d.query && d.query.pages) || {}).forEach(pg => {
         const ii = pg.imageinfo && pg.imageinfo[0];
         if (!ii || !/\.(jpe?g|png)$/i.test(ii.url || '')) return;
-        const big = ii.thumburl || ii.url;
         const p = { src: 'wiki', id: 'wk' + pg.pageid, author: ii.user || 'Wikimedia Commons',
-          thumb: ii.thumburl ? ii.thumburl.replace(/\/\d+px-/, '/360px-') : ii.url, full: big,
+          thumb: wikiSize(ii.thumburl, ii.url, 330, ii.width), full: wikiSize(ii.thumburl, ii.url, 1920, ii.width),
           link: ii.descriptionurl || ('https://commons.wikimedia.org/wiki/' + encodeURIComponent(pg.title || '')) };
         (ii.height >= ii.width ? tall : other).push(p);
       }));
@@ -253,14 +270,20 @@ function getWiki() {
       return getPotd().then(a => { if (!a.length) throw new Error('Wikimedia did not answer' + (lastErr ? ': ' + lastErr : '')); return a; });
     });
 }
+// Wikimedia only serves thumbnails at its standard widths (since 2026); any other width is refused.
+// A thumbnail address ends in /NNNpx-name; swap NNN for a standard width, or use the original if it is smaller.
+function wikiSize(thumb, orig, w, origW) {
+  if (origW && origW <= w) return orig;
+  return thumb && /\/\d+px-/.test(thumb) ? thumb.replace(/\/\d+px-/, '/' + w + 'px-') : orig;
+}
 function getPotd() {
   const days = [...Array(14)].map(() => { const d = new Date(Date.now() - (1 + rnd(3000)) * 86400000);
     return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`; });
   return Promise.all(days.map(d => fetch('https://api.wikimedia.org/feed/v1/wikipedia/en/featured/' + d).then(r => r.json()).catch(() => ({}))))
     .then(rs => rs.map(r => r.image).filter(im => im && im.image && /\.(jpe?g|png)$/i.test(im.image.source || '')).map(im => ({
       src: 'wiki', id: 'wp' + im.title, author: ((im.artist && im.artist.text) || 'Wikimedia Commons').slice(0, 60),
-      thumb: (im.thumbnail && im.thumbnail.source) || im.image.source,
-      full: im.image.width > W * 1.5 && im.thumbnail ? im.thumbnail.source.replace(/\/\d+px-/, '/' + W * 2 + 'px-') : im.image.source,
+      thumb: wikiSize(im.thumbnail && im.thumbnail.source, im.image.source, 330, im.image.width),
+      full: wikiSize(im.thumbnail && im.thumbnail.source, im.image.source, 1920, im.image.width),
       link: im.file_page || 'https://commons.wikimedia.org' })));
 }
 
@@ -271,10 +294,34 @@ function getNasa() {
     return r.json();
   }).then(a => (Array.isArray(a) ? a : []).filter(p => p.media_type === 'image' && /\.(jpe?g|png)$/i.test(p.hdurl || p.url)).map(p => ({
     src: 'nasa', id: 'na' + p.date, author: (p.copyright || 'NASA').replace(/\s+/g, ' ').trim() + ' · ' + p.title,
-    thumb: p.url, full: p.hdurl || p.url, link: 'https://apod.nasa.gov/apod/ap' + p.date.slice(2).replace(/-/g, '') + '.html' })));
+    thumb: nasaUrl(p.url), thumb2: p.url, full: nasaUrl(p.hdurl || p.url), link: 'https://science.nasa.gov/apod/' })));
+}
+// In 2026 the APOD pictures moved from apod.nasa.gov/apod/image/YYMM/name
+// to assets.science.nasa.gov/content/dam/science/cds/apod/apod/YYYY/month/name.
+const MONTHS_EN = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+function nasaUrl(u) {
+  const m = /apod\.nasa\.gov\/apod\/image\/(\d\d)(\d\d)\/(.+)$/.exec(u || '');
+  if (!m) return u;
+  const yy = Number(m[1]), year = (yy > 90 ? 1900 : 2000) + yy;
+  return `https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/${year}/${MONTHS_EN[Number(m[2]) - 1]}/${m[3]}`;
+}
+
+const whSeed = {};
+function getWallhaven(src, q) {
+  if (!SYNC) return Promise.reject(new Error('needsync'));
+  const S = SOURCES[src], words = q || CAT || S.base;
+  const popular = !q && !CAT;
+  const params = { categories: S.wh, page: pageNo, q: words,
+    sorting: popular ? 'toplist' : 'relevance', topRange: '1y' };
+  if (!words) delete params.q;
+  return fetch(SYNC + '?' + new URLSearchParams(params).toString()).then(r => r.json()).then(d => {
+    if (d.error) throw new Error(d.error);
+    return (d.data || []).map(w => ({ src: src, id: 'wh' + w.id, author: 'Wallhaven', thumb: w.thumb, full: w.full, link: w.page }));
+  });
 }
 
 function fetchSource(src, q) {
+  if (SOURCES[src] && SOURCES[src].wh) return getWallhaven(src, q);
   if (src === 'unsplash') return getUnsplash(q || CAT);
   if (src === 'pexels') return getPexels(q || CAT);
   if (src === 'wiki') return getWiki();
@@ -284,6 +331,7 @@ function fetchSource(src, q) {
   const parts = [getPicsum(), getWiki()];
   if (KEYS.unsplash) parts.push(getUnsplash(q || CAT));
   if (KEYS.pexels) parts.push(getPexels(q || CAT));
+  if (SYNC) parts.push(getWallhaven('art'));
   return Promise.all(parts.map(p => p.catch(() => []))).then(rs => {
     const lists = rs.map(r => shuffleArr(r.filter(p => !seen.has(p.id))).concat(r.filter(p => seen.has(p.id))));
     const out = [];
@@ -296,12 +344,13 @@ function fetchSource(src, q) {
 function drawPickers() {
   // Pexels has paused new keys, so its button only shows when a key was already entered.
   $('srcChips').innerHTML = Object.keys(SOURCES).filter(k => k !== 'pexels' || KEYS.pexels || SRC === 'pexels').map(k => {
-    const need = SOURCES[k].key && !KEYS[SOURCES[k].key];
+    const need = (SOURCES[k].key && !KEYS[SOURCES[k].key]) || (SOURCES[k].wh && !SYNC);
     return `<button data-s="${k}" class="${k === SRC ? 'on' : ''}${need ? ' need' : ''}">${SOURCES[k].name}</button>`;
   }).join('');
-  const withCats = SOURCES[SRC].cats || (SRC === 'mix' && (KEYS.unsplash || KEYS.pexels));
-  $('catChips').hidden = !withCats; $('searchForm').hidden = !withCats;
-  $('catChips').innerHTML = CATS.map(c => `<button data-c="${esc(c)}" class="${c === CAT && !QUERY ? 'on' : ''}">${c || 'Popular'}</button>`).join('');
+  const cats = SOURCES[SRC].cats || (SRC === 'mix' && (KEYS.unsplash || KEYS.pexels) ? PHOTO_CATS : null);
+  $('catChips').hidden = !cats; $('searchForm').hidden = !cats;
+  if (cats && CAT && cats.indexOf(CAT) < 0) CAT = '';
+  $('catChips').innerHTML = (cats || []).map(c => `<button data-c="${esc(c)}" class="${c === CAT && !QUERY ? 'on' : ''}">${c || 'Popular'}</button>`).join('');
   $('pickers').hidden = TAB !== 'new';
 }
 function newSuggestions() {
@@ -311,7 +360,7 @@ function newSuggestions() {
   const q = QUERY;
   return fetchSource(SRC, q).then(all => {
     if (my !== gen) return;
-    if (SRC !== 'unsplash' && SRC !== 'pexels' && SRC !== 'mix') all = shuffleArr(all);
+    if (!PAGED.has(SRC) && SRC !== 'mix') all = shuffleArr(all);
     const fresh = all.filter(p => !seen.has(p.id));          // ones you have not been shown come first
     pool = SRC === 'mix' || fresh.length < 12 ? all : fresh; shown = 0;   // Mixed already puts unseen ones first
     if (TAB !== 'new') return;
@@ -319,9 +368,12 @@ function newSuggestions() {
     $('grid').innerHTML = ''; more();
   }).catch(e => {
     if (my !== gen || TAB !== 'new') return;
-    $('grid').innerHTML = e.message === 'needkey'
+    $('grid').innerHTML = e.message === 'needsync'
+      ? `<div class="empty" style="grid-column:1/-1">${SOURCES[SRC].name} wallpapers come from Wallhaven through a small Google script you set up once (2 minutes).<br><br><button class="more" id="goSync">Set it up</button></div>`
+      : e.message === 'needkey'
       ? `<div class="empty" style="grid-column:1/-1">${SOURCES[SRC].name} needs a free key.<br><br><button class="more" id="goKeys">Add the key</button></div>`
       : `<div class="empty" style="grid-column:1/-1">${esc(e.message || 'Could not reach the photo service')}.<br>Check the internet and tap ↻.</div>`;
+    if ($('goSync')) $('goSync').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('syncIn').scrollIntoView({ block: 'center' }), 50); };
     if ($('goKeys')) $('goKeys').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('kUnsplash').scrollIntoView({ block: 'center' }), 50); };
   });
 }
@@ -329,7 +381,7 @@ function more() {
   const add = pool.slice(shown, shown + 24); shown += add.length;
   add.forEach(p => seen.add(p.id)); store.set('seen2', [...seen].slice(-1500));
   drawTiles(add, true);
-  $('more').hidden = TAB !== 'new' || (shown >= pool.length && !(SRC === 'unsplash' || SRC === 'pexels'));
+  $('more').hidden = TAB !== 'new' || (shown >= pool.length && !PAGED.has(SRC));
 }
 // For Unsplash and Pexels, "Show more" asks for the next page once the current one is used up.
 function moreClick() {
@@ -341,12 +393,21 @@ function moreClick() {
     pool = pool.concat(add); add.length ? more() : ($('more').hidden = true);
   }).catch(() => toast('Could not load more'));
 }
-const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '' };
+// A picture that will not load is tried once at its other address, then hidden.
+// If every picture on the screen fails, a message says so instead of an empty screen.
+function tileFail(img) {
+  if (img.dataset.alt && !img.dataset.tried) { img.dataset.tried = 1; img.src = img.dataset.alt; return; }
+  img.closest('.tile').style.display = 'none';
+  const all = $('grid').querySelectorAll('.tile');
+  if (all.length && [...all].every(t => t.style.display === 'none') && !$('grid').querySelector('.empty'))
+    $('grid').insertAdjacentHTML('beforeend', `<div class="empty" style="grid-column:1/-1">The pictures from ${esc((SOURCES[SRC] || {}).name || 'this source')} would not load. Try ↻ or another source.</div>`);
+}
+const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies' };
 function drawTiles(items, append) {
   const nowId = hist[0] && hist[0].id, start = append ? $('grid').querySelectorAll('.tile').length : 0;
   if (!start) list = [];                       // a fresh grid starts a fresh list, so tile k is always list[k]
   const html = items.map((p, k) => `<button class="tile" data-k="${start + k}">
-      <img src="${esc(p.thumb)}" alt="Photo by ${esc(p.author)}" loading="lazy" onload="this.classList.add('in')" onerror="this.closest('.tile').style.display='none'">
+      <img src="${esc(p.thumb)}" ${p.thumb2 ? `data-alt="${esc(p.thumb2)}"` : ''} alt="Photo by ${esc(p.author)}" loading="lazy" onload="this.classList.add('in')" onerror="tileFail(this)">
       ${SRC === 'mix' && SRC_TAG[p.src] && TAB === 'new' ? `<span class="src">${SRC_TAG[p.src]}</span>` : ''}
       ${favs.some(f => f.id === p.id) ? '<span class="heart">♥</span>' : ''}${p.id === nowId ? '<span class="now">Current</span>' : ''}</button>`).join('');
   if (append) { $('grid').insertAdjacentHTML('beforeend', html); list = list.concat(items); }
@@ -359,7 +420,7 @@ function showTab(t) {
   if (t === 'new') {
     if (!pool.length) { newSuggestions(); return; }
     if (!shown) { $('grid').innerHTML = ''; list = []; more(); return; }
-    drawTiles(pool.slice(0, shown), false); $('more').hidden = shown >= pool.length && !(SRC === 'unsplash' || SRC === 'pexels'); return;
+    drawTiles(pool.slice(0, shown), false); $('more').hidden = shown >= pool.length && !PAGED.has(SRC); return;
   }
   $('more').hidden = true;
   const items = t === 'fav' ? favs : hist;
@@ -390,10 +451,13 @@ setInterval(clockTick, 15000);
 function openView(i) {
   cur = i; const p = list[i]; if (!p) return;
   $('view').hidden = false; $('view').classList.remove('hideui'); clockTick();
-  $('vImg').src = p.thumb;                      // small one at once, then the sharp one
+  $('vImg').src = p.thumb; $('vImg').onerror = p.thumb2 ? () => { $('vImg').onerror = null; $('vImg').src = p.thumb2; } : null;
   const big = new Image(); big.onload = () => { if (list[cur] && list[cur].id === p.id) $('vImg').src = big.src; }; big.src = p.full;
-  const srcName = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia Commons', nasa: 'NASA APOD', picsum: 'Unsplash' }[p.src];
-  $('vCredit').innerHTML = `Photo: <a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author || 'unknown')}</a> · ${srcName}`;
+  const srcName = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia Commons', nasa: 'NASA APOD', picsum: 'Unsplash',
+    art: 'via Wallhaven', anime: 'via Wallhaven', games: 'via Wallhaven', movies: 'via Wallhaven' }[p.src];
+  $('vCredit').innerHTML = p.author === 'Wallhaven'
+    ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Open on Wallhaven</a> · artwork belongs to its creators`
+    : `Photo: <a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author || 'unknown')}</a> · ${srcName}`;
   $('vFav').textContent = favs.some(f => f.id === p.id) ? '♥ Saved' : '♡ Save';
 }
 $('vClose').onclick = () => { $('view').hidden = true; showTab(TAB); };
@@ -433,7 +497,13 @@ $('test').onclick = () => { store.set('setupSeen', true); setWallpaper(null); };
 
 /* ════════════ settings ════════════ */
 $('openHelp').onclick = () => { $('main').hidden = true; $('surprise').hidden = true; $('help').hidden = false; scrollTo(0, 0);
-  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; };
+  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('syncIn').value = SYNC; };
+$('saveSync').onclick = () => {
+  const u = $('syncIn').value.trim();
+  if (u && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return toast('The address should start with https://script.google.com/ and end with /exec');
+  SYNC = u; store.set('sync', SYNC); toast(SYNC ? 'Saved. Try Anime, Games, Movies or Art & 3D.' : 'Removed');
+  if (SYNC) { SRC = 'anime'; store.set('src', SRC); CAT = ''; } pool = []; $('closeHelp').onclick(); showTab('new');
+};
 $('closeHelp').onclick = () => { $('help').hidden = true; $('main').hidden = false; $('surprise').hidden = false; drawPickers(); };
 $('saveKeys').onclick = () => {
   KEYS = { unsplash: $('kUnsplash').value.trim(), pexels: $('kPexels').value.trim() }; store.set('keys', KEYS);
