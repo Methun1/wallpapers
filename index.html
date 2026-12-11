@@ -172,14 +172,16 @@
     <div class="keyrow"><input id="kPexels" placeholder="Pexels API Key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <p style="margin-top:14px"><b>Alpha Coders</b> (phone wallpapers, needs the Wallpaper Sync script too): make a free account at alphacoders.com → open <b>api.alphacoders.com</b> → request a <b>Personal</b> key → copy it. The free key allows 500 requests a day.</p>
     <div class="keyrow"><input id="kAlpha" placeholder="Alpha Coders API key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <p style="margin-top:14px"><b>Wallpapers.com</b> works without a key. A free key (wallpapers.com → sign in → account → API keys) only raises its speed limit.</p>
+    <div class="keyrow"><input id="kWpcom" placeholder="Wallpapers.com API key (optional)" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <button class="btn plain" id="saveKeys">Save keys</button>
   </div>
   <div class="card">
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 10</b> · 11 Dec 2026</p>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Alpha Coders (phone wallpapers, private personal use; © their owners), Bing daily pictures (© their owners), NASA Image Library (public domain), Art Institute of Chicago (CC0), Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 11</b> · 11 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Alpha Coders (phone wallpapers, private personal use; © their owners), Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Art Institute of Chicago (CC0), Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -216,6 +218,7 @@ const SOURCES = {
   games:    { name: 'Games', wh: '110', base: 'video games', cats: ['', 'Elden Ring', 'Cyberpunk 2077', 'Minecraft', 'Zelda', 'God of War', 'GTA', 'Genshin Impact', 'Red Dead Redemption', 'Valorant', 'Hollow Knight'] },
   movies:   { name: 'Movies', wh: '111', base: 'movies', cats: ['', 'Marvel', 'Star Wars', 'Batman', 'Interstellar', 'Dune', 'Harry Potter', 'Lord of the Rings', 'Spider-Man', 'Blade Runner', 'Studio Ghibli'] },
   alpha:    { name: 'Alpha Coders', alpha: true, cats: ['', 'Nature', 'Anime', 'Games', 'Movies', 'Cars', 'Space', 'Abstract', 'Minimalist', 'Dark', 'Superheroes', 'Islamic'] },
+  wpcom:    { name: 'Wallpapers.com', cats: ['', 'Aesthetic', 'Anime', 'Dark', 'Black', 'Nature', 'Cool', 'Cute', 'Space', 'Islamic', 'Cars', 'Marvel'] },
   bing:     { name: 'Bing', sync: true },
   nasa:     { name: 'Space · NASA', cats: ['', 'Galaxy', 'Nebula', 'Earth from space', 'Planets', 'Moon', 'Hubble', 'Webb', 'Aurora', 'Saturn', 'Mars'] },
   paint:    { name: 'Paintings', cats: ['', 'Landscape', 'Monet', 'Van Gogh', 'Hokusai', 'Flowers', 'Sea', 'Night', 'Japanese prints', 'Mountains', 'Garden'] },
@@ -409,7 +412,31 @@ function getAlpha(q, inMix) {
   });
 }
 
+// Wallpapers.com official API (no key needed). It has no phone filter, so categories use its
+// "<word>-iphone" keyword pages first, then the plain word. Every wallpaper links back to its page (required).
+const slugify = t => String(t || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function wpcomList(d) {
+  const a = Array.isArray(d) ? d : (d && (d.results || d.wallpapers || d.data || d.items || d.keyword_results)) || [];
+  return a.filter(w => w && (w.high || w.thumb)).map(w => ({ src: 'wpcom', id: 'wc' + (w.id || w.url || w.high),
+    author: w.title || w.alt || 'Wallpapers.com', thumb: w.thumb || w.high, full: w.high || w.webp || w.thumb,
+    link: w.credit_url && w.credit_url !== 'https://wallpapers.com/' ? w.credit_url : (w.url || 'https://wallpapers.com/') }));
+}
+function wpcomGet(slug) {
+  const direct = 'https://wallpapers.com/api/v1/keyword/' + slug + '?limit=60' + (KEYS.wpcom ? '&key=' + encodeURIComponent(KEYS.wpcom) : '');
+  return fetch(direct).then(r => r.ok ? r.json() : null).then(d => d ? wpcomList(d) : [])
+    .catch(() => SYNC ? fetch(SYNC + '?api=wpcom&slug=' + encodeURIComponent(slug)).then(r => r.json())
+        .then(d => { if (d.error) throw new Error(d.error); return wpcomList(d.raw); })
+      : Promise.reject(new Error('Wallpapers.com could not be reached. Setting up the Wallpaper Sync script (⚙︎) usually fixes this.')));
+}
+function getWpcom(q, inMix) {
+  const word = slugify(q || (inMix ? '' : CAT));
+  const tries = word ? [word + '-iphone', 'iphone-' + word, word] : ['iphone', 'aesthetic-iphone'];
+  const next = i => i >= tries.length ? Promise.resolve([]) : wpcomGet(tries[i]).then(a => a.length >= 6 ? a : next(i + 1));
+  return next(0);
+}
+
 function fetchSource(src, q) {
+  if (src === 'wpcom') return getWpcom(q);
   if (src === 'alpha') return getAlpha(q);
   if (src === 'bing') return getBing();
   if (SOURCES[src] && SOURCES[src].wh) return getWallhaven(src, q);
@@ -431,6 +458,7 @@ function fetchSource(src, q) {
   if (on('pexels')) parts.push(getPexels(q || CAT));
   if (on('bing')) parts.push(getBing());
   if (on('alpha')) parts.push(getAlpha('', true));
+  if (on('wpcom')) parts.push(getWpcom('', true));
   ['art', 'anime', 'games', 'movies'].forEach(k => { if (on(k)) parts.push(getWallhaven(k, '', true)); });
   if (!parts.length) return Promise.reject(new Error('Mixed has no sources switched on (⚙︎ → Mixed shows)'));
   return Promise.all(parts.map(p => p.catch(() => []))).then(rs => {
@@ -503,7 +531,7 @@ function tileFail(img) {
   if (all.length && [...all].every(t => t.style.display === 'none') && !$('grid').querySelector('.empty'))
     $('grid').insertAdjacentHTML('beforeend', `<div class="empty" style="grid-column:1/-1">The pictures from ${esc((SOURCES[SRC] || {}).name || 'this source')} would not load. Try ↻ or another source.</div>`);
 }
-const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies', bing: 'Bing', paint: 'Painting', alpha: 'Alpha' };
+const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies', bing: 'Bing', paint: 'Painting', alpha: 'Alpha', wpcom: 'W.com' };
 function drawTiles(items, append) {
   const nowId = hist[0] && hist[0].id, start = append ? $('grid').querySelectorAll('.tile').length : 0;
   if (!start) list = [];                       // a fresh grid starts a fresh list, so tile k is always list[k]
@@ -557,8 +585,10 @@ function openView(i) {
   // If the large picture fails (e.g. a painting not available at 1686 px), the wallpaper uses the smaller one.
   big.onerror = () => { if (p.thumb2 && p.src === 'paint') { p.full = p.thumb2; } };
   const srcName = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia Commons', nasa: 'NASA Image Library', paint: 'Art Institute of Chicago', picsum: 'Unsplash',
-    art: 'via Wallhaven', anime: 'via Wallhaven', games: 'via Wallhaven', movies: 'via Wallhaven', bing: 'Bing', alpha: 'Alpha Coders' }[p.src];
-  $('vCredit').innerHTML = p.src === 'alpha'
+    art: 'via Wallhaven', anime: 'via Wallhaven', games: 'via Wallhaven', movies: 'via Wallhaven', bing: 'Bing', alpha: 'Alpha Coders', wpcom: 'Wallpapers.com' }[p.src];
+  $('vCredit').innerHTML = p.src === 'wpcom'
+    ? `${esc(p.author)} · <a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Wallpapers.com</a>`
+    : p.src === 'alpha'
     ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Open on Alpha Coders</a>${p.author && p.author !== 'Alpha Coders' ? ' · shared by ' + esc(p.author) : ''}`
     : p.src === 'link'
     ? `From <a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a>`
@@ -608,7 +638,7 @@ $('test').onclick = () => { store.set('setupSeen', true); setWallpaper(null); };
 
 /* ════════════ settings ════════════ */
 $('openHelp').onclick = () => { $('main').hidden = true; $('surprise').hidden = true; $('help').hidden = false; scrollTo(0, 0);
-  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('kAlpha').value = KEYS.alpha || ''; $('syncIn').value = SYNC; drawMixChips(); };
+  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('kAlpha').value = KEYS.alpha || ''; $('kWpcom').value = KEYS.wpcom || ''; $('syncIn').value = SYNC; drawMixChips(); };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => window.open(b.dataset.go, '_blank'));
 $('linkSet').onclick = () => {
   const u = $('linkIn').value.trim();
@@ -636,7 +666,7 @@ $('saveSync').onclick = () => {
 $('closeHelp').onclick = () => { $('help').hidden = true; $('main').hidden = false; $('surprise').hidden = false; drawPickers(); if (!pool.length && TAB === 'new') newSuggestions(); };
 $('saveKeys').onclick = () => {
   const hadAlpha = KEYS.alpha, hadUns = KEYS.unsplash;
-  KEYS = { unsplash: $('kUnsplash').value.trim(), pexels: $('kPexels').value.trim(), alpha: $('kAlpha').value.trim() }; store.set('keys', KEYS);
+  KEYS = { unsplash: $('kUnsplash').value.trim(), pexels: $('kPexels').value.trim(), alpha: $('kAlpha').value.trim(), wpcom: $('kWpcom').value.trim() }; store.set('keys', KEYS);
   toast('Keys saved'); pool = [];
   if (KEYS.alpha && !hadAlpha) SRC = 'alpha';
   else if (KEYS.unsplash && !hadUns) SRC = 'unsplash';
