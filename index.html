@@ -135,6 +135,19 @@
     <p class="small">Change the name only if you named the shortcut differently.</p>
   </div>
   <div class="card">
+    <h2>Browse wallpaper and artists' sites</h2>
+    <p>ArtStation, Behance and HDQwalls do not let other apps load their pictures directly. Browse there, and when an artist offers a wallpaper for download, copy the picture's link and paste it below.</p>
+    <div class="chips" style="flex-wrap:wrap;margin:0;padding:0">
+      <button data-go="https://www.artstation.com/search?sort_by=relevance&query=phone%20wallpaper">ArtStation · phone wallpaper</button>
+      <button data-go="https://www.artstation.com/search?sort_by=relevance&query=mobile%20wallpaper%20free">ArtStation · free mobile wallpaper</button>
+      <button data-go="https://www.behance.net/search/projects?search=iphone%20wallpaper">Behance · iPhone wallpaper</button>
+      <button data-go="https://www.behance.net/search/projects?search=free%20wallpapers">Behance · free wallpapers</button>
+      <button data-go="https://hdqwalls.com/">HDQwalls</button>
+    </div>
+    <div class="keyrow" style="margin-top:12px"><input id="linkIn" type="url" placeholder="Picture link (ends in .jpg or .png)" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <button class="btn plain" id="linkSet">Set from a picture link</button>
+  </div>
+  <div class="card">
     <h2>Mixed shows</h2>
     <p>Tap to switch a source on or off in Mixed. Grey ones need a key or the Wallpaper Sync script first.</p>
     <div class="chips" id="mixChips" style="flex-wrap:wrap;margin:0;padding:0"></div>
@@ -157,14 +170,16 @@
     <div class="keyrow"><input id="kUnsplash" placeholder="Unsplash Access Key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <p style="margin-top:14px"><b>Pexels</b> (optional): Pexels has paused new API keys. If you already have one, paste it here; otherwise leave this empty.</p>
     <div class="keyrow"><input id="kPexels" placeholder="Pexels API Key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <p style="margin-top:14px"><b>Alpha Coders</b> (phone wallpapers, needs the Wallpaper Sync script too): make a free account at alphacoders.com → open <b>api.alphacoders.com</b> → request a <b>Personal</b> key → copy it. The free key allows 500 requests a day.</p>
+    <div class="keyrow"><input id="kAlpha" placeholder="Alpha Coders API key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <button class="btn plain" id="saveKeys">Save keys</button>
   </div>
   <div class="card">
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 7</b> · 11 Dec 2026</p>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Bing daily pictures (© their owners), NASA Image Library (public domain), Art Institute of Chicago (CC0), Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 10</b> · 11 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Alpha Coders (phone wallpapers, private personal use; © their owners), Bing daily pictures (© their owners), NASA Image Library (public domain), Art Institute of Chicago (CC0), Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -200,6 +215,7 @@ const SOURCES = {
   anime:    { name: 'Anime', wh: '010', base: '', cats: ['', 'Scenery', 'Studio Ghibli', 'Your Name', 'Naruto', 'One Piece', 'Demon Slayer', 'Jujutsu Kaisen', 'Attack on Titan', 'Dragon Ball', 'Makoto Shinkai'] },
   games:    { name: 'Games', wh: '110', base: 'video games', cats: ['', 'Elden Ring', 'Cyberpunk 2077', 'Minecraft', 'Zelda', 'God of War', 'GTA', 'Genshin Impact', 'Red Dead Redemption', 'Valorant', 'Hollow Knight'] },
   movies:   { name: 'Movies', wh: '111', base: 'movies', cats: ['', 'Marvel', 'Star Wars', 'Batman', 'Interstellar', 'Dune', 'Harry Potter', 'Lord of the Rings', 'Spider-Man', 'Blade Runner', 'Studio Ghibli'] },
+  alpha:    { name: 'Alpha Coders', alpha: true, cats: ['', 'Nature', 'Anime', 'Games', 'Movies', 'Cars', 'Space', 'Abstract', 'Minimalist', 'Dark', 'Superheroes', 'Islamic'] },
   bing:     { name: 'Bing', sync: true },
   nasa:     { name: 'Space · NASA', cats: ['', 'Galaxy', 'Nebula', 'Earth from space', 'Planets', 'Moon', 'Hubble', 'Webb', 'Aurora', 'Saturn', 'Mars'] },
   paint:    { name: 'Paintings', cats: ['', 'Landscape', 'Monet', 'Van Gogh', 'Hokusai', 'Flowers', 'Sea', 'Night', 'Japanese prints', 'Mountains', 'Garden'] },
@@ -209,8 +225,8 @@ const SOURCES = {
 // Which sources Mixed uses (⚙︎ → Mixed shows). All on unless switched off.
 let mixOff = new Set(store.get('mixOff', []));
 const mixOn = k => !mixOff.has(k);
-const available = k => SOURCES[k] && (SOURCES[k].key ? !!KEYS[SOURCES[k].key] : true) && ((SOURCES[k].wh || SOURCES[k].sync) ? !!SYNC : true);
-const PAGED = new Set(['unsplash', 'pexels', 'art', 'anime', 'games', 'movies', 'nasa', 'paint']);
+const available = k => SOURCES[k] && (SOURCES[k].key ? !!KEYS[SOURCES[k].key] : true) && ((SOURCES[k].wh || SOURCES[k].sync || SOURCES[k].alpha) ? !!SYNC : true) && (SOURCES[k].alpha ? !!KEYS.alpha : true);
+const PAGED = new Set(['unsplash', 'pexels', 'art', 'anime', 'games', 'movies', 'nasa', 'paint', 'alpha']);
 let SYNC = store.get('sync', '');           // Wallpaper Sync script address (for Wallhaven)
 
 // Older saved photos (before sources existed) were all Picsum.
@@ -379,7 +395,22 @@ function getBing() {
   });
 }
 
+// Alpha Coders: phone wallpapers through the Wallpaper Sync script, with your own free key.
+function getAlpha(q, inMix) {
+  if (!SYNC) return Promise.reject(new Error('needsync'));
+  if (!KEYS.alpha) return Promise.reject(new Error('needkey'));
+  const term = q || (inMix ? '' : CAT);
+  const params = { api: 'alpha', auth: KEYS.alpha, page: pageNo };
+  if (term) params.term = term;
+  return fetch(SYNC + '?' + new URLSearchParams(params).toString()).then(r => r.json()).then(d => {
+    if (d.error) throw new Error(d.error);
+    if (!d.data) throw new Error('Update the Wallpaper Sync script (new version) to use Alpha Coders');
+    return d.data.map(w => ({ src: 'alpha', id: 'ac' + w.id, author: w.by || 'Alpha Coders', name: w.name, thumb: w.thumb, full: w.full, link: w.page }));
+  });
+}
+
 function fetchSource(src, q) {
+  if (src === 'alpha') return getAlpha(q);
   if (src === 'bing') return getBing();
   if (SOURCES[src] && SOURCES[src].wh) return getWallhaven(src, q);
   if (src === 'unsplash') return getUnsplash(q || CAT);
@@ -399,6 +430,7 @@ function fetchSource(src, q) {
   if (on('unsplash')) parts.push(getUnsplash(q || CAT));
   if (on('pexels')) parts.push(getPexels(q || CAT));
   if (on('bing')) parts.push(getBing());
+  if (on('alpha')) parts.push(getAlpha('', true));
   ['art', 'anime', 'games', 'movies'].forEach(k => { if (on(k)) parts.push(getWallhaven(k, '', true)); });
   if (!parts.length) return Promise.reject(new Error('Mixed has no sources switched on (⚙︎ → Mixed shows)'));
   return Promise.all(parts.map(p => p.catch(() => []))).then(rs => {
@@ -413,7 +445,7 @@ function fetchSource(src, q) {
 function drawPickers() {
   // Pexels has paused new keys, so its button only shows when a key was already entered.
   $('srcChips').innerHTML = Object.keys(SOURCES).filter(k => k !== 'pexels' || KEYS.pexels || SRC === 'pexels').map(k => {
-    const need = (SOURCES[k].key && !KEYS[SOURCES[k].key]) || ((SOURCES[k].wh || SOURCES[k].sync) && !SYNC);
+    const need = (SOURCES[k].key && !KEYS[SOURCES[k].key]) || ((SOURCES[k].wh || SOURCES[k].sync || SOURCES[k].alpha) && !SYNC) || (SOURCES[k].alpha && !KEYS.alpha);
     return `<button data-s="${k}" class="${k === SRC ? 'on' : ''}${need ? ' need' : ''}">${SOURCES[k].name}</button>`;
   }).join('');
   const cats = SOURCES[SRC].cats || (SRC === 'mix' && (KEYS.unsplash || KEYS.pexels) ? PHOTO_CATS : null);
@@ -443,7 +475,7 @@ function newSuggestions() {
       ? `<div class="empty" style="grid-column:1/-1">${SOURCES[SRC].name} needs a free key.<br><br><button class="more" id="goKeys">Add the key</button></div>`
       : `<div class="empty" style="grid-column:1/-1">${esc(e.message || 'Could not reach the photo service')}.<br>Check the internet and tap ↻.</div>`;
     if ($('goSync')) $('goSync').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('syncIn').scrollIntoView({ block: 'center' }), 50); };
-    if ($('goKeys')) $('goKeys').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('kUnsplash').scrollIntoView({ block: 'center' }), 50); };
+    if ($('goKeys')) $('goKeys').onclick = () => { $('openHelp').onclick(); setTimeout(() => $(SRC === 'alpha' ? 'kAlpha' : 'kUnsplash').scrollIntoView({ block: 'center' }), 50); };
   });
 }
 function more() {
@@ -471,7 +503,7 @@ function tileFail(img) {
   if (all.length && [...all].every(t => t.style.display === 'none') && !$('grid').querySelector('.empty'))
     $('grid').insertAdjacentHTML('beforeend', `<div class="empty" style="grid-column:1/-1">The pictures from ${esc((SOURCES[SRC] || {}).name || 'this source')} would not load. Try ↻ or another source.</div>`);
 }
-const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies', bing: 'Bing', paint: 'Painting' };
+const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies', bing: 'Bing', paint: 'Painting', alpha: 'Alpha' };
 function drawTiles(items, append) {
   const nowId = hist[0] && hist[0].id, start = append ? $('grid').querySelectorAll('.tile').length : 0;
   if (!start) list = [];                       // a fresh grid starts a fresh list, so tile k is always list[k]
@@ -525,8 +557,12 @@ function openView(i) {
   // If the large picture fails (e.g. a painting not available at 1686 px), the wallpaper uses the smaller one.
   big.onerror = () => { if (p.thumb2 && p.src === 'paint') { p.full = p.thumb2; } };
   const srcName = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia Commons', nasa: 'NASA Image Library', paint: 'Art Institute of Chicago', picsum: 'Unsplash',
-    art: 'via Wallhaven', anime: 'via Wallhaven', games: 'via Wallhaven', movies: 'via Wallhaven', bing: 'Bing' }[p.src];
-  $('vCredit').innerHTML = p.src === 'nasa' || p.src === 'paint'
+    art: 'via Wallhaven', anime: 'via Wallhaven', games: 'via Wallhaven', movies: 'via Wallhaven', bing: 'Bing', alpha: 'Alpha Coders' }[p.src];
+  $('vCredit').innerHTML = p.src === 'alpha'
+    ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Open on Alpha Coders</a>${p.author && p.author !== 'Alpha Coders' ? ' · shared by ' + esc(p.author) : ''}`
+    : p.src === 'link'
+    ? `From <a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a>`
+    : p.src === 'nasa' || p.src === 'paint'
     ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a> · ${srcName}`
     : p.src === 'bing'
     ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a>`
@@ -572,7 +608,14 @@ $('test').onclick = () => { store.set('setupSeen', true); setWallpaper(null); };
 
 /* ════════════ settings ════════════ */
 $('openHelp').onclick = () => { $('main').hidden = true; $('surprise').hidden = true; $('help').hidden = false; scrollTo(0, 0);
-  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('syncIn').value = SYNC; drawMixChips(); };
+  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('kAlpha').value = KEYS.alpha || ''; $('syncIn').value = SYNC; drawMixChips(); };
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => window.open(b.dataset.go, '_blank'));
+$('linkSet').onclick = () => {
+  const u = $('linkIn').value.trim();
+  if (!/^https:\/\/\S+$/i.test(u)) return toast('Paste a link that starts with https://');
+  const host = (u.match(/^https:\/\/([^\/]+)/i) || [])[1] || 'link';
+  setWallpaper({ src: 'link', id: 'ln' + u, author: host, thumb: u, full: u, link: u });
+};
 function drawMixChips() {
   $('mixChips').innerHTML = Object.keys(SOURCES).filter(k => k !== 'mix' && (k !== 'pexels' || KEYS.pexels)).map(k =>
     `<button data-m="${k}" class="${mixOn(k) && available(k) ? 'on' : ''}" ${available(k) ? '' : 'style="opacity:.45"'}>${mixOn(k) && available(k) ? '✓ ' : ''}${SOURCES[k].name}</button>`).join('');
@@ -592,9 +635,11 @@ $('saveSync').onclick = () => {
 };
 $('closeHelp').onclick = () => { $('help').hidden = true; $('main').hidden = false; $('surprise').hidden = false; drawPickers(); if (!pool.length && TAB === 'new') newSuggestions(); };
 $('saveKeys').onclick = () => {
-  KEYS = { unsplash: $('kUnsplash').value.trim(), pexels: $('kPexels').value.trim() }; store.set('keys', KEYS);
+  const hadAlpha = KEYS.alpha, hadUns = KEYS.unsplash;
+  KEYS = { unsplash: $('kUnsplash').value.trim(), pexels: $('kPexels').value.trim(), alpha: $('kAlpha').value.trim() }; store.set('keys', KEYS);
   toast('Keys saved'); pool = [];
-  if (KEYS.unsplash && SRC !== 'unsplash' && SRC !== 'pexels') SRC = 'unsplash'; else if (KEYS.pexels && SRC !== 'pexels' && !KEYS.unsplash) SRC = 'pexels';
+  if (KEYS.alpha && !hadAlpha) SRC = 'alpha';
+  else if (KEYS.unsplash && !hadUns) SRC = 'unsplash';
   store.set('src', SRC); $('closeHelp').onclick(); showTab('new');
 };
 $('nameIn').value = SC; $('scName').textContent = SC;
