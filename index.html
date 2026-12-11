@@ -26,6 +26,16 @@
   .tabs { display: flex; gap: 6px; margin: 12px 0; }
   .tabs button { border: none; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 600; background: var(--chip); color: var(--muted); }
   .tabs button.on { background: var(--text); color: var(--bg); }
+  .chips { display: flex; gap: 6px; overflow-x: auto; margin: 0 -14px 10px; padding: 0 14px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips button { flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: 13.5px; font-weight: 600; background: none; color: var(--muted); }
+  .chips button.on { border-color: var(--accent); color: var(--accent); }
+  .chips button.need::after { content: " 🔑"; font-size: 11px; }
+  .search { display: flex; gap: 6px; margin-bottom: 10px; }
+  .search input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--chip); color: var(--text); }
+  .search button { border: none; border-radius: 12px; padding: 0 14px; font-weight: 700; background: var(--chip); }
+  .tile .src { position: absolute; left: 6px; top: 6px; font-size: 10px; font-weight: 700; background: rgba(0,0,0,.55); color: #fff; border-radius: 6px; padding: 1px 6px; }
+  .keyrow input { width: 100%; font: 13px ui-monospace, Menlo, monospace; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); color: var(--text); margin-top: 6px; }
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   @media (max-width: 420px) { .grid { grid-template-columns: repeat(2, 1fr); } }
   .tile { position: relative; aspect-ratio: 9 / 19.5; border-radius: 14px; overflow: hidden; background: var(--chip); border: none; padding: 0; }
@@ -79,6 +89,11 @@
   <div class="tabs" id="tabs">
     <button data-t="new" class="on">Suggested</button><button data-t="fav">♥ Saved</button><button data-t="hist">History</button>
   </div>
+  <div id="pickers">
+    <div class="chips" id="srcChips"></div>
+    <div class="chips" id="catChips"></div>
+    <form class="search" id="searchForm" hidden><input id="q" type="search" placeholder="Search, e.g. rain, Kaaba, forest" autocomplete="off"><button>Go</button></form>
+  </div>
   <div class="grid" id="grid"></div>
   <button class="more" id="more">Show more</button>
 </div>
@@ -105,13 +120,13 @@
   <div class="card">
     <h2>Make the shortcut (2 minutes, once)</h2>
     <ol>
-      <li>Open <b>Shortcuts</b> → <b>+</b> (new shortcut). Name it exactly <code id="scName">Set Wallpaper</code>.</li>
-      <li>Add the action <b>Get Contents of URL</b>. Tap its blue URL field and choose <b>Shortcut Input</b>. A line "Receive <b>Any</b> input from …" appears at the top: leave it as it is.</li>
-      <li>Add the action <b>Set Wallpaper</b>. Choose <b>Lock Screen and Home Screen</b> (or just one of them), with the image <b>Contents of URL</b>.</li>
-      <li>In Set Wallpaper, tap the arrow ⌄ and turn <b>Show Preview</b> off, so it changes in one tap.</li>
-      <li>Done. Come back here and tap <b>Test</b> below.</li>
+      <li>Open <b>Shortcuts</b> → <b>+</b>. Name it exactly <code id="scName">Set Wallpaper</code>.</li>
+      <li>Add <b>Get Contents of URL</b> (green icon). Tap its URL field → <b>Shortcut Input</b>.</li>
+      <li>Add <b>Get Images from Input</b>. It should read "Get images from <b>Contents of URL</b>".</li>
+      <li>Add <b>Set Wallpaper</b>: image <b>Images</b>, for <b>Lock Screen and Home Screen</b>. Tap › and turn <b>Show Preview</b> off.</li>
+      <li>Test from this app, not with ▶ in Shortcuts (▶ sends no picture).</li>
     </ol>
-    <p>The first time, iPhone asks whether the shortcut may change the wallpaper and connect to picsum.photos. Tap <b>Always Allow</b>.</p>
+    <p>If iPhone shows "extensionKit error 2", that is an Apple bug that fails every other run: tap Set again. If it keeps happening, make an empty Focus named <b>Wallpaper</b> and add <b>Turn Wallpaper On</b> at the top of the shortcut and <b>Turn Wallpaper Off</b> at the end.</p>
     <button class="btn" id="test">Test: set a wallpaper now</button>
   </div>
   <div class="card">
@@ -120,10 +135,19 @@
     <p class="small">Change the name only if you named the shortcut differently.</p>
   </div>
   <div class="card">
+    <h2>More photos: free keys (optional)</h2>
+    <p><b>Unsplash</b> and <b>Pexels</b> have millions of photos with search, but ask each app for a free key. Without keys you still get Picsum, Wikimedia and NASA.</p>
+    <p><b>Unsplash:</b> unsplash.com/developers → Register as a developer → <b>New Application</b> → accept the terms → name it "My wallpapers" → copy the <b>Access Key</b>.</p>
+    <div class="keyrow"><input id="kUnsplash" placeholder="Unsplash Access Key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <p style="margin-top:14px"><b>Pexels:</b> pexels.com/api → <b>Get Started</b> (free account) → fill the short form → copy <b>Your API Key</b>.</p>
+    <div class="keyrow"><input id="kPexels" placeholder="Pexels API Key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <button class="btn plain" id="saveKeys">Save keys</button>
+  </div>
+  <div class="card">
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos from Unsplash photographers, served by picsum.photos.</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), and NASA APOD. Each photo shows its credit.</p>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -133,75 +157,210 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const store = { get(k, d) { try { const v = localStorage.getItem('wp-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem('wp-' + k, JSON.stringify(v)); } catch (e) {} } };
+const shuffleArr = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rnd = n => Math.floor(Math.random() * n);
 
-// The phone's screen in real pixels, so the picture fits exactly (e.g. 1179 × 2556).
+// The phone's screen in real pixels, so pictures fit exactly (e.g. 1179 × 2556).
 const DPR = Math.min(3, window.devicePixelRatio || 3);
 const W = Math.round(Math.min(screen.width, screen.height) * DPR), H = Math.round(Math.max(screen.width, screen.height) * DPR);
-const full = id => `https://picsum.photos/id/${id}/${W}/${H}`;
-const thumb = id => `https://picsum.photos/id/${id}/240/520`;
 
-let favs = store.get('favs', []);          // [{ id, author }]
-let hist = store.get('hist', []);          // [{ id, author, at }] newest first
+let KEYS = store.get('keys', { unsplash: '', pexels: '' });
+let favs = store.get('favs', []).map(fix), hist = store.get('hist', []).map(fix);
 let SC = store.get('scName', 'Set Wallpaper');
-let TAB = 'new', pool = [], shown = 0, cur = -1, list = [], seen = new Set(store.get('seen', []));
+let TAB = 'new', SRC = store.get('src', 'mix'), CAT = store.get('cat', ''), QUERY = '';
+let pool = [], shown = 0, cur = -1, list = [], seen = new Set(store.get('seen2', [])), gen = 0, pageNo = 1;
 
-/* ---------- photos ---------- */
-const PAGES = 10;                          // picsum has about 1,000 photos: 10 pages of 100
-function loadPage(n) {
-  const k = 'page-' + n, c = store.get(k, null);
-  if (c) return Promise.resolve(c);
-  return fetch(`https://picsum.photos/v2/list?page=${n}&limit=100`).then(r => r.json())
-    .then(a => { const v = a.map(p => ({ id: String(p.id), author: p.author })); store.set(k, v); return v; });
+/* ════════════ sources ════════════
+   Every photo becomes { src, id, author, thumb, full, link, dl }.
+   full is a direct picture address sized for this phone: the shortcut downloads it from there. */
+const SOURCES = {
+  mix:      { name: 'Mixed' },
+  unsplash: { name: 'Unsplash', key: 'unsplash', cats: true },
+  pexels:   { name: 'Pexels', key: 'pexels', cats: true },
+  wiki:     { name: 'Wikimedia' },
+  nasa:     { name: 'Space · NASA' },
+  picsum:   { name: 'Picsum' }
+};
+const CATS = ['', 'Nature', 'Minimal', 'Dark', 'Mountains', 'Ocean', 'City night', 'Mosque', 'Flowers', 'Abstract', 'Forest', 'Rain', 'Sky'];
+
+// Older saved photos (before sources existed) were all Picsum.
+function fix(p) { return p && p.full ? p : picsumPhoto({ id: p.id, author: p.author }); }
+
+function picsumPhoto(p) { return { src: 'picsum', id: 'ps' + p.id, author: p.author, thumb: `https://picsum.photos/id/${p.id}/240/520`,
+  full: `https://picsum.photos/id/${p.id}/${W}/${H}`, link: 'https://unsplash.com' }; }
+function getPicsum() {
+  const pages = shuffleArr([...Array(10)].map((_, i) => i + 1)).slice(0, 2);
+  return Promise.all(pages.map(n => {
+    const c = store.get('page-' + n, null);
+    return c ? c : fetch(`https://picsum.photos/v2/list?page=${n}&limit=100`).then(r => r.json())
+      .then(a => { const v = a.map(p => ({ id: String(p.id), author: p.author })); store.set('page-' + n, v); return v; }).catch(() => []);
+  })).then(rs => [].concat(...rs).map(picsumPhoto));
 }
-function shuffleArr(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function getUnsplash(q) {
+  if (!KEYS.unsplash) return Promise.reject(new Error('needkey'));
+  const base = 'https://api.unsplash.com/';
+  const url = q ? `${base}search/photos?query=${encodeURIComponent(q)}&orientation=portrait&per_page=30&page=${pageNo}&content_filter=high`
+                : `${base}photos/random?orientation=portrait&count=30&content_filter=high`;
+  return fetch(url, { headers: { Authorization: 'Client-ID ' + KEYS.unsplash, 'Accept-Version': 'v1' } }).then(r => {
+    if (r.status === 401) throw new Error('Unsplash key not accepted');
+    if (r.status === 403) throw new Error('Unsplash limit reached for this hour (50 requests)');
+    return r.json();
+  }).then(d => (Array.isArray(d) ? d : d.results || []).map(p => ({
+    src: 'unsplash', id: 'us' + p.id, author: p.user && p.user.name, thumb: p.urls.small,
+    full: p.urls.raw + `&w=${W}&h=${H}&fit=crop&crop=entropy&fm=jpg&q=85`,
+    link: p.links.html + '?utm_source=my_wallpapers&utm_medium=referral', dl: p.links.download_location })));
+}
+
+function getPexels(q) {
+  if (!KEYS.pexels) return Promise.reject(new Error('needkey'));
+  const url = q ? `https://api.pexels.com/v1/search?query=${encodeURIComponent(q)}&orientation=portrait&per_page=40&page=${pageNo}`
+                : `https://api.pexels.com/v1/curated?per_page=60&page=${1 + rnd(40)}`;
+  return fetch(url, { headers: { Authorization: KEYS.pexels } }).then(r => {
+    if (r.status === 401 || r.status === 403) throw new Error('Pexels key not accepted');
+    if (r.status === 429) throw new Error('Pexels limit reached, try later');
+    return r.json();
+  }).then(d => (d.photos || []).filter(p => q || p.height > p.width).map(p => ({
+    src: 'pexels', id: 'px' + p.id, author: p.photographer, thumb: p.src.portrait || p.src.medium,
+    full: p.src.original + `?auto=compress&cs=tinysrgb&fit=crop&w=${W}&h=${H}`, link: p.url })));
+}
+
+// Wikimedia Commons "Featured pictures": picked by its editors, free licences. Only tall pictures are kept.
+function getWiki() {
+  const starts = [0, 1, 2].map(() => { const y = 2008 + rnd(18), m = 1 + rnd(12); return `${y}-${String(m).padStart(2, '0')}-01T00:00:00Z`; });
+  return Promise.all(starts.map(st => fetch('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*' +
+    '&generator=categorymembers&gcmtitle=Category:Featured_pictures_on_Wikimedia_Commons&gcmtype=file&gcmlimit=100' +
+    '&gcmsort=timestamp&gcmstart=' + st + '&prop=imageinfo&iiprop=url|size|extmetadata&iiextmetadatafilter=Artist&iiurlwidth=' + W)
+    .then(r => r.json()).catch(() => ({}))))
+    .then(rs => {
+      const out = [];
+      rs.forEach(d => Object.values((d.query && d.query.pages) || {}).forEach(pg => {
+        const ii = pg.imageinfo && pg.imageinfo[0];
+        if (!ii || !ii.thumburl || ii.height < ii.width * 1.15 || !/\.(jpe?g|png)$/i.test(ii.url)) return;
+        const artist = ((ii.extmetadata && ii.extmetadata.Artist && ii.extmetadata.Artist.value) || '').replace(/<[^>]+>/g, '').trim();
+        out.push({ src: 'wiki', id: 'wk' + pg.pageid, author: artist.slice(0, 60) || 'Wikimedia Commons',
+          thumb: ii.thumburl.replace(/\/\d+px-/, '/360px-'), full: ii.thumburl, link: ii.descriptionurl });
+      }));
+      return out;
+    });
+}
+
+// NASA Astronomy Picture of the Day (most are wide: iPhone fills the screen from the middle).
+function getNasa() {
+  return fetch('https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY&count=40&thumbs=false').then(r => {
+    if (r.status === 429) throw new Error('NASA limit reached for this hour');
+    return r.json();
+  }).then(a => (Array.isArray(a) ? a : []).filter(p => p.media_type === 'image' && /\.(jpe?g|png)$/i.test(p.hdurl || p.url)).map(p => ({
+    src: 'nasa', id: 'na' + p.date, author: (p.copyright || 'NASA').replace(/\s+/g, ' ').trim() + ' · ' + p.title,
+    thumb: p.url, full: p.hdurl || p.url, link: 'https://apod.nasa.gov/apod/ap' + p.date.slice(2).replace(/-/g, '') + '.html' })));
+}
+
+function fetchSource(src, q) {
+  if (src === 'unsplash') return getUnsplash(q || CAT);
+  if (src === 'pexels') return getPexels(q || CAT);
+  if (src === 'wiki') return getWiki();
+  if (src === 'nasa') return getNasa();
+  if (src === 'picsum') return getPicsum();
+  // Mixed: every source that is set up, taking turns, so no source crowds out the others
+  const parts = [getPicsum(), getWiki()];
+  if (KEYS.unsplash) parts.push(getUnsplash(q || CAT));
+  if (KEYS.pexels) parts.push(getPexels(q || CAT));
+  return Promise.all(parts.map(p => p.catch(() => []))).then(rs => {
+    const lists = rs.map(r => shuffleArr(r.filter(p => !seen.has(p.id))).concat(r.filter(p => seen.has(p.id))));
+    const out = [];
+    for (let i = 0; out.length < 400 && lists.some(l => i < l.length); i++) lists.forEach(l => { if (l[i]) out.push(l[i]); });
+    return out;
+  });
+}
+
+/* ════════════ suggestions ════════════ */
+function drawPickers() {
+  $('srcChips').innerHTML = Object.keys(SOURCES).map(k => {
+    const need = SOURCES[k].key && !KEYS[SOURCES[k].key];
+    return `<button data-s="${k}" class="${k === SRC ? 'on' : ''}${need ? ' need' : ''}">${SOURCES[k].name}</button>`;
+  }).join('');
+  const withCats = SOURCES[SRC].cats || (SRC === 'mix' && (KEYS.unsplash || KEYS.pexels));
+  $('catChips').hidden = !withCats; $('searchForm').hidden = !withCats;
+  $('catChips').innerHTML = CATS.map(c => `<button data-c="${esc(c)}" class="${c === CAT && !QUERY ? 'on' : ''}">${c || 'Popular'}</button>`).join('');
+  $('pickers').hidden = TAB !== 'new';
+}
 function newSuggestions() {
-  const pages = shuffleArr([...Array(PAGES)].map((_, i) => i + 1)).slice(0, 3);
-  if (TAB === 'new') $('grid').innerHTML = '<div class="empty" style="grid-column:1/-1">Finding wallpapers…</div>';
-  return Promise.all(pages.map(n => loadPage(n).catch(() => []))).then(rs => {
-    let all = shuffleArr([].concat(...rs));
-    const fresh = all.filter(p => !seen.has(p.id));          // prefer ones you have not been shown
-    pool = fresh.length > 30 ? fresh : all; shown = 0;
-    if (TAB !== 'new') return;                                  // you switched tabs meanwhile: fill it when you come back
-    if (!pool.length) { $('grid').innerHTML = '<div class="empty" style="grid-column:1/-1">Could not reach the photo service. Check the internet and tap ↻.</div>'; return; }
+  const my = ++gen; pageNo = 1;
+  drawPickers();
+  if (TAB === 'new') { $('grid').innerHTML = '<div class="empty" style="grid-column:1/-1">Finding wallpapers…</div>'; $('more').hidden = true; }
+  const q = QUERY;
+  return fetchSource(SRC, q).then(all => {
+    if (my !== gen) return;
+    if (SRC !== 'unsplash' && SRC !== 'pexels' && SRC !== 'mix') all = shuffleArr(all);
+    const fresh = all.filter(p => !seen.has(p.id));          // ones you have not been shown come first
+    pool = SRC === 'mix' || fresh.length < 12 ? all : fresh; shown = 0;   // Mixed already puts unseen ones first
+    if (TAB !== 'new') return;
+    if (!pool.length) { $('grid').innerHTML = `<div class="empty" style="grid-column:1/-1">Nothing found${q ? ' for "' + esc(q) + '"' : ''}. Try another source or tap ↻.</div>`; return; }
     $('grid').innerHTML = ''; more();
+  }).catch(e => {
+    if (my !== gen || TAB !== 'new') return;
+    $('grid').innerHTML = e.message === 'needkey'
+      ? `<div class="empty" style="grid-column:1/-1">${SOURCES[SRC].name} needs a free key.<br><br><button class="more" id="goKeys">Add the key</button></div>`
+      : `<div class="empty" style="grid-column:1/-1">${esc(e.message || 'Could not reach the photo service')}.<br>Check the internet and tap ↻.</div>`;
+    if ($('goKeys')) $('goKeys').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('kUnsplash').scrollIntoView({ block: 'center' }), 50); };
   });
 }
 function more() {
   const add = pool.slice(shown, shown + 24); shown += add.length;
-  add.forEach(p => seen.add(p.id)); store.set('seen', [...seen].slice(-600));
+  add.forEach(p => seen.add(p.id)); store.set('seen2', [...seen].slice(-1500));
   drawTiles(add, true);
-  $('more').hidden = TAB !== 'new' || shown >= pool.length;
+  $('more').hidden = TAB !== 'new' || (shown >= pool.length && !(SRC === 'unsplash' || SRC === 'pexels'));
 }
+// For Unsplash and Pexels, "Show more" asks for the next page once the current one is used up.
+function moreClick() {
+  if (shown < pool.length) return more();
+  pageNo++; const my = gen;
+  fetchSource(SRC, QUERY).then(a => {
+    if (my !== gen) return;
+    const add = a.filter(p => !pool.some(x => x.id === p.id));
+    pool = pool.concat(add); add.length ? more() : ($('more').hidden = true);
+  }).catch(() => toast('Could not load more'));
+}
+const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '' };
 function drawTiles(items, append) {
-  const nowId = hist[0] && hist[0].id;
-  const html = items.map(p => `<button class="tile" data-id="${esc(p.id)}" data-a="${esc(p.author)}">
-      <img src="${thumb(p.id)}" alt="Photo by ${esc(p.author)}" loading="lazy" onload="this.classList.add('in')" onerror="this.closest('.tile').remove()">
+  const nowId = hist[0] && hist[0].id, start = append ? $('grid').querySelectorAll('.tile').length : 0;
+  if (!start) list = [];                       // a fresh grid starts a fresh list, so tile k is always list[k]
+  const html = items.map((p, k) => `<button class="tile" data-k="${start + k}">
+      <img src="${esc(p.thumb)}" alt="Photo by ${esc(p.author)}" loading="lazy" onload="this.classList.add('in')" onerror="this.closest('.tile').style.display='none'">
+      ${SRC === 'mix' && SRC_TAG[p.src] && TAB === 'new' ? `<span class="src">${SRC_TAG[p.src]}</span>` : ''}
       ${favs.some(f => f.id === p.id) ? '<span class="heart">♥</span>' : ''}${p.id === nowId ? '<span class="now">Current</span>' : ''}</button>`).join('');
-  if (append) $('grid').insertAdjacentHTML('beforeend', html); else $('grid').innerHTML = html;
+  if (append) { $('grid').insertAdjacentHTML('beforeend', html); list = list.concat(items); }
+  else { $('grid').innerHTML = html; list = items.slice(); }
 }
 function showTab(t) {
   TAB = t;
   $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  drawPickers();
   if (t === 'new') {
     if (!pool.length) { newSuggestions(); return; }
-    if (!shown) { $('grid').innerHTML = ''; more(); return; }
-    drawTiles(pool.slice(0, shown), false); $('more').hidden = shown >= pool.length; return;
+    if (!shown) { $('grid').innerHTML = ''; list = []; more(); return; }
+    drawTiles(pool.slice(0, shown), false); $('more').hidden = shown >= pool.length && !(SRC === 'unsplash' || SRC === 'pexels'); return;
   }
   $('more').hidden = true;
   const items = t === 'fav' ? favs : hist;
-  if (!items.length) { $('grid').innerHTML = `<div class="empty" style="grid-column:1/-1">${t === 'fav' ? 'Tap ♡ Save on a wallpaper to keep it here.' : 'Wallpapers you set will appear here.'}</div>`; return; }
+  if (!items.length) { $('grid').innerHTML = `<div class="empty" style="grid-column:1/-1">${t === 'fav' ? 'Tap ♡ Save on a wallpaper to keep it here.' : 'Wallpapers you set will appear here.'}</div>`; list = []; return; }
   drawTiles(items, false);
 }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) showTab(b.dataset.t); });
-$('more').onclick = more;
-$('shuffle').onclick = () => { showTab('new'); newSuggestions(); };
-
-/* ---------- preview ---------- */
-$('grid').addEventListener('click', e => {
-  const t = e.target.closest('.tile'); if (!t) return;
-  list = [...$('grid').querySelectorAll('.tile')].map(x => ({ id: x.dataset.id, author: x.dataset.a }));
-  openView(list.findIndex(x => x.id === t.dataset.id));
+$('srcChips').addEventListener('click', e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  SRC = b.dataset.s; store.set('src', SRC); QUERY = ''; $('q').value = ''; pool = []; newSuggestions();
 });
+$('catChips').addEventListener('click', e => {
+  const b = e.target.closest('[data-c]'); if (!b) return;
+  CAT = b.dataset.c; store.set('cat', CAT); QUERY = ''; $('q').value = ''; pool = []; newSuggestions();
+});
+$('searchForm').onsubmit = e => { e.preventDefault(); QUERY = $('q').value.trim(); $('q').blur(); pool = []; newSuggestions(); };
+$('more').onclick = moreClick;
+$('shuffle').onclick = () => { pool = []; showTab('new'); };
+
+/* ════════════ preview ════════════ */
+$('grid').addEventListener('click', e => { const t = e.target.closest('.tile'); if (t) openView(Number(t.dataset.k)); });
 function clockTick() {
   const d = new Date();
   $('lTime').textContent = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?[ap]m$/i, '');
@@ -211,9 +370,10 @@ setInterval(clockTick, 15000);
 function openView(i) {
   cur = i; const p = list[i]; if (!p) return;
   $('view').hidden = false; $('view').classList.remove('hideui'); clockTick();
-  $('vImg').src = thumb(p.id);                  // small one at once, then the sharp one
-  const big = new Image(); big.onload = () => { if (list[cur] && list[cur].id === p.id) $('vImg').src = big.src; }; big.src = full(p.id);
-  $('vCredit').textContent = 'Photo: ' + p.author + ' · Unsplash';
+  $('vImg').src = p.thumb;                      // small one at once, then the sharp one
+  const big = new Image(); big.onload = () => { if (list[cur] && list[cur].id === p.id) $('vImg').src = big.src; }; big.src = p.full;
+  const srcName = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia Commons', nasa: 'NASA APOD', picsum: 'Unsplash' }[p.src];
+  $('vCredit').innerHTML = `Photo: <a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author || 'unknown')}</a> · ${srcName}`;
   $('vFav').textContent = favs.some(f => f.id === p.id) ? '♥ Saved' : '♡ Save';
 }
 $('vClose').onclick = () => { $('view').hidden = true; showTab(TAB); };
@@ -231,25 +391,36 @@ $('view').addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { 
 $('view').addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null;
   if (Math.abs(dx) > 60) (dx < 0 ? $('vNext') : $('vPrev')).onclick(); });
 
-/* ---------- setting the wallpaper ---------- */
+/* ════════════ setting the wallpaper ════════════ */
 // Opens the Shortcuts app and runs the "Set Wallpaper" shortcut with the picture's address as its input.
 function setWallpaper(p) {
-  const url = p ? full(p.id) : `https://picsum.photos/${W}/${H}`;
-  if (p) { hist = [{ id: p.id, author: p.author, at: Date.now() }].concat(hist.filter(h => h.id !== p.id)).slice(0, 60); store.set('hist', hist); }
+  const url = p ? p.full : `https://picsum.photos/${W}/${H}`;
+  if (p) {
+    hist = [Object.assign({}, p, { at: Date.now() })].concat(hist.filter(h => h.id !== p.id)).slice(0, 60); store.set('hist', hist);
+    // Unsplash asks apps to report when a photo is used.
+    if (p.src === 'unsplash' && p.dl && KEYS.unsplash) fetch(p.dl, { headers: { Authorization: 'Client-ID ' + KEYS.unsplash } }).catch(() => {});
+  }
   location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(SC) + '&input=text&text=' + encodeURIComponent(url);
-  if (!store.get('setupSeen', false)) setTimeout(() => { if (!document.hidden) { toast('Nothing happened? Make the shortcut first (⚙︎).'); } }, 2500);
 }
 $('vSet').onclick = () => setWallpaper(list[cur]);
 $('surprise').onclick = () => {
-  const p = pool[Math.floor(Math.random() * pool.length)];
+  const src = pool.length ? pool : list;
+  const p = src[rnd(src.length)];
   if (!p) return setWallpaper(null);
   toast('Setting a surprise wallpaper…'); setTimeout(() => setWallpaper(p), 400);
 };
 $('test').onclick = () => { store.set('setupSeen', true); setWallpaper(null); };
 
-/* ---------- settings ---------- */
-$('openHelp').onclick = () => { $('main').hidden = true; $('surprise').hidden = true; $('help').hidden = false; scrollTo(0, 0); };
-$('closeHelp').onclick = () => { $('help').hidden = true; $('main').hidden = false; $('surprise').hidden = false; };
+/* ════════════ settings ════════════ */
+$('openHelp').onclick = () => { $('main').hidden = true; $('surprise').hidden = true; $('help').hidden = false; scrollTo(0, 0);
+  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; };
+$('closeHelp').onclick = () => { $('help').hidden = true; $('main').hidden = false; $('surprise').hidden = false; drawPickers(); };
+$('saveKeys').onclick = () => {
+  KEYS = { unsplash: $('kUnsplash').value.trim(), pexels: $('kPexels').value.trim() }; store.set('keys', KEYS);
+  toast('Keys saved'); pool = [];
+  if (KEYS.unsplash && SRC !== 'unsplash' && SRC !== 'pexels') SRC = 'unsplash'; else if (KEYS.pexels && SRC !== 'pexels' && !KEYS.unsplash) SRC = 'pexels';
+  store.set('src', SRC); $('closeHelp').onclick(); showTab('new');
+};
 $('nameIn').value = SC; $('scName').textContent = SC;
 $('nameIn').onchange = () => { SC = $('nameIn').value.trim() || 'Set Wallpaper'; store.set('scName', SC); $('scName').textContent = SC; };
 $('sizeTxt').textContent = W + ' × ' + H + ' px'; $('autoSize').textContent = W + '/' + H;
