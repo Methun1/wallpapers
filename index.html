@@ -136,10 +136,10 @@
   </div>
   <div class="card">
     <h2>More photos: free keys (optional)</h2>
-    <p><b>Unsplash</b> and <b>Pexels</b> have millions of photos with search, but ask each app for a free key. Without keys you still get Picsum, Wikimedia and NASA.</p>
+    <p><b>Unsplash</b> has millions of photos with search and categories, but asks each app for a free key. Without a key you still get Picsum, Wikimedia and NASA.</p>
     <p><b>Unsplash:</b> unsplash.com/developers → Register as a developer → <b>New Application</b> → accept the terms → name it "My wallpapers" → copy the <b>Access Key</b>.</p>
     <div class="keyrow"><input id="kUnsplash" placeholder="Unsplash Access Key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-    <p style="margin-top:14px"><b>Pexels:</b> pexels.com/api → <b>Get Started</b> (free account) → fill the short form → copy <b>Your API Key</b>.</p>
+    <p style="margin-top:14px"><b>Pexels</b> (optional): Pexels has paused new API keys. If you already have one, paste it here; otherwise leave this empty.</p>
     <div class="keyrow"><input id="kPexels" placeholder="Pexels API Key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <button class="btn plain" id="saveKeys">Save keys</button>
   </div>
@@ -275,7 +275,8 @@ function fetchSource(src, q) {
 
 /* ════════════ suggestions ════════════ */
 function drawPickers() {
-  $('srcChips').innerHTML = Object.keys(SOURCES).map(k => {
+  // Pexels has paused new keys, so its button only shows when a key was already entered.
+  $('srcChips').innerHTML = Object.keys(SOURCES).filter(k => k !== 'pexels' || KEYS.pexels || SRC === 'pexels').map(k => {
     const need = SOURCES[k].key && !KEYS[SOURCES[k].key];
     return `<button data-s="${k}" class="${k === SRC ? 'on' : ''}${need ? ' need' : ''}">${SOURCES[k].name}</button>`;
   }).join('');
