@@ -225,24 +225,43 @@ function getPexels(q) {
     full: p.src.original + `?auto=compress&cs=tinysrgb&fit=crop&w=${W}&h=${H}`, link: p.url })));
 }
 
-// Wikimedia Commons "Featured pictures": picked by its editors, free licences. Only tall pictures are kept.
+// Wikimedia Commons "Featured pictures" (picked by its editors, free licences). Tall pictures come first;
+// if too few come back, square and wide ones fill in (iPhone fills the screen from the middle).
+// If the category gives nothing, Wikipedia's "Picture of the day" for random dates is used instead.
 function getWiki() {
-  const starts = [0, 1, 2].map(() => { const y = 2008 + rnd(18), m = 1 + rnd(12); return `${y}-${String(m).padStart(2, '0')}-01T00:00:00Z`; });
-  return Promise.all(starts.map(st => fetch('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*' +
-    '&generator=categorymembers&gcmtitle=Category:Featured_pictures_on_Wikimedia_Commons&gcmtype=file&gcmlimit=100' +
-    '&gcmsort=timestamp&gcmstart=' + st + '&prop=imageinfo&iiprop=url|size|extmetadata&iiextmetadatafilter=Artist&iiurlwidth=' + W)
-    .then(r => r.json()).catch(() => ({}))))
+  const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=categorymembers' +
+    '&gcmtitle=' + encodeURIComponent('Category:Featured pictures on Wikimedia Commons') + '&gcmtype=file&gcmlimit=50' +
+    '&gcmsort=timestamp&gcmdir=asc&prop=imageinfo&iiprop=url|size|user&iiurlwidth=' + W + '&gcmstart=';
+  const starts = [0, 1, 2, 3].map(() => `${2008 + rnd(17)}-${String(1 + rnd(12)).padStart(2, '0')}-01T00:00:00Z`);
+  let lastErr = '';
+  return Promise.all(starts.map(st => fetch(api + st).then(r => r.json())
+      .then(d => { if (d.error) lastErr = d.error.info || d.error.code; return d; })
+      .catch(e => { lastErr = e.message; return {}; })))
     .then(rs => {
-      const out = [];
+      const tall = [], other = [];
       rs.forEach(d => Object.values((d.query && d.query.pages) || {}).forEach(pg => {
         const ii = pg.imageinfo && pg.imageinfo[0];
-        if (!ii || !ii.thumburl || ii.height < ii.width * 1.15 || !/\.(jpe?g|png)$/i.test(ii.url)) return;
-        const artist = ((ii.extmetadata && ii.extmetadata.Artist && ii.extmetadata.Artist.value) || '').replace(/<[^>]+>/g, '').trim();
-        out.push({ src: 'wiki', id: 'wk' + pg.pageid, author: artist.slice(0, 60) || 'Wikimedia Commons',
-          thumb: ii.thumburl.replace(/\/\d+px-/, '/360px-'), full: ii.thumburl, link: ii.descriptionurl });
+        if (!ii || !/\.(jpe?g|png)$/i.test(ii.url || '')) return;
+        const big = ii.thumburl || ii.url;
+        const p = { src: 'wiki', id: 'wk' + pg.pageid, author: ii.user || 'Wikimedia Commons',
+          thumb: ii.thumburl ? ii.thumburl.replace(/\/\d+px-/, '/360px-') : ii.url, full: big,
+          link: ii.descriptionurl || ('https://commons.wikimedia.org/wiki/' + encodeURIComponent(pg.title || '')) };
+        (ii.height >= ii.width ? tall : other).push(p);
       }));
-      return out;
+      const out = tall.length >= 10 ? tall : tall.concat(other);
+      if (out.length) return out;
+      return getPotd().then(a => { if (!a.length) throw new Error('Wikimedia did not answer' + (lastErr ? ': ' + lastErr : '')); return a; });
     });
+}
+function getPotd() {
+  const days = [...Array(14)].map(() => { const d = new Date(Date.now() - (1 + rnd(3000)) * 86400000);
+    return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`; });
+  return Promise.all(days.map(d => fetch('https://api.wikimedia.org/feed/v1/wikipedia/en/featured/' + d).then(r => r.json()).catch(() => ({}))))
+    .then(rs => rs.map(r => r.image).filter(im => im && im.image && /\.(jpe?g|png)$/i.test(im.image.source || '')).map(im => ({
+      src: 'wiki', id: 'wp' + im.title, author: ((im.artist && im.artist.text) || 'Wikimedia Commons').slice(0, 60),
+      thumb: (im.thumbnail && im.thumbnail.source) || im.image.source,
+      full: im.image.width > W * 1.5 && im.thumbnail ? im.thumbnail.source.replace(/\/\d+px-/, '/' + W * 2 + 'px-') : im.image.source,
+      link: im.file_page || 'https://commons.wikimedia.org' })));
 }
 
 // NASA Astronomy Picture of the Day (most are wide: iPhone fills the screen from the middle).
