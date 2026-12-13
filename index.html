@@ -164,6 +164,17 @@
     <button class="btn plain" id="saveSync">Save</button>
   </div>
   <div class="card">
+    <h2>Your own pictures from Google Drive</h2>
+    <p>Put your wallpapers in one Google Drive folder (subfolders are fine). It uses the Wallpaper Sync script above.</p>
+    <ol>
+      <li>In Google Drive, open the folder → <b>Share</b> → General access: <b>Anyone with the link</b>, <b>Viewer</b>. The script only lists folders shared this way, so your other files stay private.</li>
+      <li>Tap <b>Copy link</b> and paste it below.</li>
+      <li>If you set up the script before 13 Dec 2026: paste the new <code>WallpaperSync.gs</code>, run <b>testDrive</b> once and allow Drive access, then <b>Deploy → Manage deployments → Edit → New version → Deploy</b>.</li>
+    </ol>
+    <div class="keyrow"><input id="driveIn" placeholder="Google Drive folder link" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <button class="btn plain" id="saveDrive">Save</button>
+  </div>
+  <div class="card">
     <h2>More photos: free keys (optional)</h2>
     <p><b>Unsplash</b> has millions of photos with search and categories, but asks each app for a free key. Without a key you still get Picsum, Wikimedia, NASA and Paintings.</p>
     <p><b>Unsplash:</b> unsplash.com/developers → Register as a developer → <b>New Application</b> → accept the terms → name it "My wallpapers" → copy the <b>Access Key</b>.</p>
@@ -185,7 +196,7 @@
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 12</b> · 11 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 14</b> · 13 Dec 2026</p>
   <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: DeviantArt artists (downloads allowed by the artist), Openverse (Creative Commons; licence shown), Pixabay, Google Earth View, The Metropolitan Museum of Art (public domain), Alpha Coders (phone wallpapers, private personal use; © their owners), Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Art Institute of Chicago (CC0), Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
 </div>
 
@@ -216,6 +227,7 @@ const PHOTO_CATS = ['', 'Nature', 'Minimal', 'Dark', 'Mountains', 'Ocean', 'City
 // Wallhaven sources (through the Wallpaper Sync script). cat: [label, search words]; '' = most popular.
 const SOURCES = {
   mix:      { name: 'Mixed' },
+  drive:    { name: 'My Drive', drive: true },
   unsplash: { name: 'Unsplash', key: 'unsplash', cats: PHOTO_CATS },
   pexels:   { name: 'Pexels', key: 'pexels', cats: PHOTO_CATS },
   art:      { name: 'Art & 3D', wh: '111', base: 'digital art', cats: ['', 'Abstract', 'Minimalism', '3D', 'AMOLED', 'Gradient', 'Landscape', 'Space art', 'Neon', 'Pixel art', 'Illustration'] },
@@ -238,9 +250,10 @@ const SOURCES = {
 // Which sources Mixed uses (⚙︎ → Mixed shows). All on unless switched off.
 let mixOff = new Set(store.get('mixOff', []));
 const mixOn = k => !mixOff.has(k);
-const available = k => SOURCES[k] && (SOURCES[k].key ? !!KEYS[SOURCES[k].key] : true) && ((SOURCES[k].wh || SOURCES[k].sync || SOURCES[k].alpha || SOURCES[k].da) ? !!SYNC : true) && (SOURCES[k].alpha ? !!KEYS.alpha : true) && (SOURCES[k].da ? !!(KEYS.daId && KEYS.daSecret) : true);
+const available = k => SOURCES[k] && (SOURCES[k].drive ? !!(SYNC && DRIVE) : true) && (SOURCES[k].key ? !!KEYS[SOURCES[k].key] : true) && ((SOURCES[k].wh || SOURCES[k].sync || SOURCES[k].alpha || SOURCES[k].da) ? !!SYNC : true) && (SOURCES[k].alpha ? !!KEYS.alpha : true) && (SOURCES[k].da ? !!(KEYS.daId && KEYS.daSecret) : true);
 const PAGED = new Set(['unsplash', 'pexels', 'art', 'anime', 'games', 'movies', 'nasa', 'paint', 'alpha', 'da', 'openverse', 'pixabay', 'met']);
 let SYNC = store.get('sync', '');           // Wallpaper Sync script address (for Wallhaven)
+let DRIVE = store.get('drive', '');         // Google Drive folder id (My Drive source)
 
 // Older saved photos (before sources existed) were all Picsum.
 function fix(p) { return p && p.full ? p : picsumPhoto({ id: p.id, author: p.author }); }
@@ -497,7 +510,22 @@ function getMet(q, inMix) {
       author: (o.title || '') + (o.artistDisplayName ? ' · ' + o.artistDisplayName : ''), thumb: o.primaryImageSmall || o.primaryImage, full: o.primaryImage, link: o.objectURL })));
 }
 
+// Your own pictures from a Google Drive folder shared by link, listed by the Wallpaper Sync script.
+// Drive makes the sizes: 480 px wide for the grid, 2400 px for the wallpaper (smaller originals stay as they are).
+const driveImg = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
+function getDrive() {
+  if (!SYNC) return Promise.reject(new Error('needsync'));
+  if (!DRIVE) return Promise.reject(new Error('needdrive'));
+  return fetch(SYNC + '?api=drive&folder=' + encodeURIComponent(DRIVE)).then(r => r.json()).then(d => {
+    if (d.error) throw new Error(d.error);
+    if (!d.data) throw new Error('Update the Wallpaper Sync script (new version) to use My Drive');
+    return d.data.map(f => ({ src: 'drive', id: 'gd' + f.id, author: f.name, thumb: driveImg(f.id, 480), full: driveImg(f.id, 2400),
+      link: 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view' }));
+  });
+}
+
 function fetchSource(src, q) {
+  if (src === 'drive') return getDrive();
   if (src === 'da') return getDa(q);
   if (src === 'openverse') return getOpenverse(q);
   if (src === 'pixabay') return getPixabay(q);
@@ -524,6 +552,7 @@ function fetchSource(src, q) {
   if (on('unsplash')) parts.push(getUnsplash(q || CAT));
   if (on('pexels')) parts.push(getPexels(q || CAT));
   if (on('bing')) parts.push(getBing());
+  if (on('drive')) parts.push(getDrive());
   if (on('alpha')) parts.push(getAlpha('', true));
   if (on('wpcom')) parts.push(getWpcom('', true));
   if (on('da')) parts.push(getDa('', true));
@@ -534,9 +563,15 @@ function fetchSource(src, q) {
   ['art', 'anime', 'games', 'movies'].forEach(k => { if (on(k)) parts.push(getWallhaven(k, '', true)); });
   if (!parts.length) return Promise.reject(new Error('Mixed has no sources switched on (⚙︎ → Mixed shows)'));
   return Promise.all(parts.map(p => p.catch(() => []))).then(rs => {
-    const lists = rs.map(r => shuffleArr(r.filter(p => !seen.has(p.id))).concat(r.filter(p => seen.has(p.id))));
+    // Your Drive pictures: a fresh random order every time (seen or not), two in every round, first in the round.
+    const mine = shuffleArr([].concat(...rs.filter(r => r.length && r[0].src === 'drive')));
+    const lists = rs.filter(r => !(r.length && r[0].src === 'drive'))
+      .map(r => shuffleArr(r.filter(p => !seen.has(p.id))).concat(shuffleArr(r.filter(p => seen.has(p.id)))));
     const out = [];
-    for (let i = 0; out.length < 400 && lists.some(l => i < l.length); i++) lists.forEach(l => { if (l[i]) out.push(l[i]); });
+    for (let i = 0, d = 0; out.length < 400 && (d < mine.length || lists.some(l => i < l.length)); i++) {
+      for (let k = 0; k < 2 && d < mine.length; k++) out.push(mine[d++]);
+      lists.forEach(l => { if (l[i]) out.push(l[i]); });
+    }
     return out;
   });
 }
@@ -571,10 +606,13 @@ function newSuggestions() {
     if (my !== gen || TAB !== 'new') return;
     $('grid').innerHTML = e.message === 'needsync'
       ? `<div class="empty" style="grid-column:1/-1">${SOURCES[SRC].name} pictures come through a small Google script you set up once (2 minutes).<br><br><button class="more" id="goSync">Set it up</button></div>`
+      : e.message === 'needdrive'
+      ? `<div class="empty" style="grid-column:1/-1">Add the link of the Google Drive folder that has your wallpapers.<br><br><button class="more" id="goDrive">Add the folder</button></div>`
       : e.message === 'needkey'
       ? `<div class="empty" style="grid-column:1/-1">${SOURCES[SRC].name} needs a free key.<br><br><button class="more" id="goKeys">Add the key</button></div>`
       : `<div class="empty" style="grid-column:1/-1">${esc(e.message || 'Could not reach the photo service')}.<br>Check the internet and tap ↻.</div>`;
     if ($('goSync')) $('goSync').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('syncIn').scrollIntoView({ block: 'center' }), 50); };
+    if ($('goDrive')) $('goDrive').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('driveIn').scrollIntoView({ block: 'center' }), 50); };
     if ($('goKeys')) $('goKeys').onclick = () => { $('openHelp').onclick(); setTimeout(() => $({ alpha: 'kAlpha', pixabay: 'kPixabay', da: 'kDaId' }[SRC] || 'kUnsplash').scrollIntoView({ block: 'center' }), 50); };
   });
 }
@@ -603,7 +641,7 @@ function tileFail(img) {
   if (all.length && [...all].every(t => t.style.display === 'none') && !$('grid').querySelector('.empty'))
     $('grid').insertAdjacentHTML('beforeend', `<div class="empty" style="grid-column:1/-1">The pictures from ${esc((SOURCES[SRC] || {}).name || 'this source')} would not load. Try ↻ or another source.</div>`);
 }
-const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies', bing: 'Bing', paint: 'Painting', alpha: 'Alpha', wpcom: 'W.com', da: 'DeviantArt', openverse: 'Openverse', pixabay: 'Pixabay', earth: 'Earth', met: 'The Met' };
+const SRC_TAG = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia', nasa: 'NASA', picsum: '', art: 'Art', anime: 'Anime', games: 'Games', movies: 'Movies', bing: 'Bing', drive: 'Drive', paint: 'Painting', alpha: 'Alpha', wpcom: 'W.com', da: 'DeviantArt', openverse: 'Openverse', pixabay: 'Pixabay', earth: 'Earth', met: 'The Met' };
 function drawTiles(items, append) {
   const nowId = hist[0] && hist[0].id, start = append ? $('grid').querySelectorAll('.tile').length : 0;
   if (!start) list = [];                       // a fresh grid starts a fresh list, so tile k is always list[k]
@@ -657,7 +695,7 @@ function openView(i) {
   // If the large picture fails (e.g. a painting not available at 1686 px), the wallpaper uses the smaller one.
   big.onerror = () => { if (p.thumb2 && p.src === 'paint') { p.full = p.thumb2; } };
   const srcName = { unsplash: 'Unsplash', pexels: 'Pexels', wiki: 'Wikimedia Commons', nasa: 'NASA Image Library', paint: 'Art Institute of Chicago', picsum: 'Unsplash',
-    art: 'via Wallhaven', anime: 'via Wallhaven', games: 'via Wallhaven', movies: 'via Wallhaven', bing: 'Bing', alpha: 'Alpha Coders', wpcom: 'Wallpapers.com', da: 'DeviantArt', openverse: 'Openverse', pixabay: 'Pixabay', earth: 'Google Earth View', met: 'The Metropolitan Museum of Art' }[p.src];
+    art: 'via Wallhaven', anime: 'via Wallhaven', games: 'via Wallhaven', movies: 'via Wallhaven', bing: 'Bing', drive: 'Google Drive', alpha: 'Alpha Coders', wpcom: 'Wallpapers.com', da: 'DeviantArt', openverse: 'Openverse', pixabay: 'Pixabay', earth: 'Google Earth View', met: 'The Metropolitan Museum of Art' }[p.src];
   $('vCredit').innerHTML = p.src === 'da'
     ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.name || 'Artwork')} by ${esc(p.author)}</a> · DeviantArt`
     : ['openverse', 'pixabay', 'earth', 'met'].indexOf(p.src) >= 0
@@ -670,6 +708,8 @@ function openView(i) {
     ? `From <a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a>`
     : p.src === 'nasa' || p.src === 'paint'
     ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a> · ${srcName}`
+    : p.src === 'drive'
+    ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a> · your Google Drive`
     : p.src === 'bing'
     ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author)}</a>`
     : p.author === 'Wallhaven'
@@ -714,7 +754,7 @@ $('test').onclick = () => { store.set('setupSeen', true); setWallpaper(null); };
 
 /* ════════════ settings ════════════ */
 $('openHelp').onclick = () => { $('main').hidden = true; $('surprise').hidden = true; $('help').hidden = false; scrollTo(0, 0);
-  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('kAlpha').value = KEYS.alpha || ''; $('kWpcom').value = KEYS.wpcom || ''; $('kPixabay').value = KEYS.pixabay || ''; $('kDaId').value = KEYS.daId || ''; $('kDaSecret').value = KEYS.daSecret || ''; $('syncIn').value = SYNC; drawMixChips(); };
+  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('kAlpha').value = KEYS.alpha || ''; $('kWpcom').value = KEYS.wpcom || ''; $('kPixabay').value = KEYS.pixabay || ''; $('kDaId').value = KEYS.daId || ''; $('kDaSecret').value = KEYS.daSecret || ''; $('syncIn').value = SYNC; $('driveIn').value = DRIVE ? 'https://drive.google.com/drive/folders/' + DRIVE : ''; drawMixChips(); };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => window.open(b.dataset.go, '_blank'));
 $('linkSet').onclick = () => {
   const u = $('linkIn').value.trim();
@@ -729,7 +769,7 @@ function drawMixChips() {
 $('mixChips').addEventListener('click', e => {
   const b = e.target.closest('[data-m]'); if (!b) return;
   const k = b.dataset.m;
-  if (!available(k)) return toast(SOURCES[k].key ? 'Add the ' + SOURCES[k].name + ' key first' : 'Set up the Wallpaper Sync script first (below)');
+  if (!available(k)) return toast(SOURCES[k].key ? 'Add the ' + SOURCES[k].name + ' key first' : SOURCES[k].drive && SYNC ? 'Add your Drive folder link first (below)' : 'Set up the Wallpaper Sync script first (below)');
   mixOff.has(k) ? mixOff.delete(k) : mixOff.add(k); store.set('mixOff', [...mixOff]); drawMixChips();
   if (SRC === 'mix') pool = [];
 });
@@ -738,6 +778,16 @@ $('saveSync').onclick = () => {
   if (u && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return toast('The address should start with https://script.google.com/ and end with /exec');
   SYNC = u; store.set('sync', SYNC); toast(SYNC ? 'Saved. Try Anime, Games, Movies or Art & 3D.' : 'Removed');
   if (SYNC) { SRC = 'anime'; store.set('src', SRC); CAT = ''; } pool = []; $('closeHelp').onclick(); showTab('new');
+};
+$('saveDrive').onclick = () => {
+  const v = $('driveIn').value.trim();
+  const m = v.match(/\/folders\/([\w-]{15,})/) || v.match(/[?&]id=([\w-]{15,})/) || v.match(/^([\w-]{15,})$/);
+  if (v && !m) return toast('Paste the folder link from Google Drive (Share → Copy link)');
+  DRIVE = m ? m[1] : ''; store.set('drive', DRIVE);
+  if (!DRIVE) return toast('Removed');
+  if (!SYNC) return toast('Saved. Now set up the Wallpaper Sync script above.');
+  toast('Saved. Showing your Drive pictures.');
+  SRC = 'drive'; store.set('src', SRC); CAT = ''; pool = []; $('closeHelp').onclick(); showTab('new');
 };
 $('closeHelp').onclick = () => { $('help').hidden = true; $('main').hidden = false; $('surprise').hidden = false; drawPickers(); if (!pool.length && TAB === 'new') newSuggestions(); };
 $('saveKeys').onclick = () => {

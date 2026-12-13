@@ -1,7 +1,9 @@
 # Wallpapers
 
-Suggests iPhone wallpapers (about 1,000 photos from Unsplash photographers, via picsum.photos),
-cut to your screen's exact size. Tap one to preview it under a lock-screen clock, then
+Suggests iPhone wallpapers cut to your screen's exact size, from Picsum, Wikimedia Commons featured
+pictures and NASA's Astronomy Picture of the Day, plus Unsplash and Pexels (with search and
+categories) once you add their free keys in ⚙︎. Anime, Games, Movies and Art & 3D come from
+Wallhaven through the small Wallpaper Sync script (WallpaperSync.gs, set up once, steps in ⚙︎). Tap one to preview it under a lock-screen clock, then
 **Set as wallpaper**.
 
 iPhone only lets Apple's Shortcuts app change the wallpaper, so the button runs a small
@@ -12,6 +14,7 @@ to Photos and nothing needs deleting later. The app shows the steps (⚙︎) the
 
 1. github.com → **New repository** → name it `wallpapers` → Public → Create.
 2. **Add file → Upload files** → index.html, sw.js, manifest.webmanifest and the three icon PNGs → Commit.
+   (WallpaperSync.gs goes into Google Apps Script, not GitHub.)
 3. **Settings → Pages** → Deploy from a branch → `main`, `/ (root)` → Save.
 4. The app is at `https://methun1.github.io/wallpapers/`.
 
@@ -22,3 +25,11 @@ to Photos and nothing needs deleting later. The app shows the steps (⚙︎) the
 3. Tap **Test**. The first time, iPhone asks to allow the shortcut: tap **Always Allow**.
 
 Optional: a Shortcuts automation can give you a new wallpaper every morning (steps in ⚙︎).
+
+## My Drive (your own pictures, version 13)
+1. Put your wallpapers in one Google Drive folder (subfolders are fine, two levels down).
+2. Drive → the folder → Share → General access: "Anyone with the link", Viewer → Copy link.
+3. Wallpaper Sync script: paste the new `WallpaperSync.gs`, run `testDrive` once and allow Drive access, then Deploy → Manage deployments → Edit → New version → Deploy (the address stays the same).
+4. Wallpapers app → ⚙︎ → "Your own pictures from Google Drive" → paste the link → Save.
+
+The script only lists folders and files shared by link, so the rest of your Drive stays private. New pictures show up within 10 minutes.
