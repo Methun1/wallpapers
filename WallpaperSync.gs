@@ -26,7 +26,7 @@ function doGet(e) {
     if (p.api === 'alpha') return out_(alpha_(p));
     if (p.api === 'wpcom') return out_(wpcom_(p));
     if (p.api === 'da') return out_(da_(p));
-    if (p.api === 'drive') return out_(drive_(p.folder));
+    if (p.api === 'drive') return out_(drive_(p.folder, p.fresh === '1'));
     return out_(wallhaven_(p));
   } catch (err) {
     return out_({ error: err.message });
@@ -215,17 +215,20 @@ function test() {
  * Because this web app is open to anyone who has its address, it only lists a folder you have shared
  * as "Anyone with the link" (Viewer), and only the pictures in it that are shared the same way.
  * Private folders and files are never listed. Subfolders (two levels down) are included.
- * After adding this, run  testDrive  once to allow Drive access, then publish a new version.
+ * After adding this, run  setupDrive  once: it allows Drive access and makes the script rebuild the
+ * lists every 2 hours in the background, so the app gets them at once. Then publish a new version.
  */
 const DRIVE_MAX = 400;
-function drive_(folderId) {
+const DRIVE_KEEP = 21600;                                   // 6 hours, the longest Google keeps a saved answer
+function drive_(folderId, fresh) {
   const id = String(folderId || '').trim();
   if (!/^[\w-]{15,}$/.test(id)) throw new Error('That is not a Google Drive folder link');
   const cache = CacheService.getScriptCache(), key = 'gd_' + id;
-  const hit = cache.get(key); if (hit) return JSON.parse(hit);
+  if (!fresh) { const hit = cache.get(key); if (hit) return JSON.parse(hit); }
   let folder;
   try { folder = DriveApp.getFolderById(id); } catch (e) { throw new Error('Folder not found in your Google Drive'); }
   if (!isPublic_(folder)) throw new Error('Share the folder first: in Google Drive → Share → General access → "Anyone with the link" (Viewer)');
+  rememberFolder_(id);
   const out = [];
   (function walk(f, depth) {
     const files = f.getFiles();
@@ -240,7 +243,7 @@ function drive_(folderId) {
   out.sort((a, b) => b.t - a.t);                                          // newest first
   const res = { folder: folder.getName(), data: out.map(f => ({ id: f.id, name: f.name })) };
   const str = JSON.stringify(res);
-  if (str.length < 95000) cache.put(key, str, 600);                       // 10 minutes
+  if (str.length < 95000) cache.put(key, str, DRIVE_KEEP);
   return res;
 }
 function isPublic_(item) {
@@ -254,4 +257,26 @@ function testDrive() {
   if (!m) { DriveApp.getRootFolder(); Logger.log('Drive access is allowed. To check a folder, paste its link in testDrive and run again.'); return; }
   const r = drive_(m[1]);
   Logger.log('Folder "' + r.folder + '": ' + r.data.length + ' pictures shared by link. First: ' + (r.data[0] ? r.data[0].name : 'none'));
+}
+
+// Folders the app has asked for (shared ones only), so the background job can keep their lists ready.
+function rememberFolder_(id) {
+  const props = PropertiesService.getScriptProperties();
+  const ids = JSON.parse(props.getProperty('DRIVE_FOLDERS') || '[]');
+  if (ids.indexOf(id) < 0) { ids.unshift(id); props.setProperty('DRIVE_FOLDERS', JSON.stringify(ids.slice(0, 10))); }
+}
+// Runs every 2 hours (set up by setupDrive): rebuilds each folder's list so the app never waits for it.
+function refreshDriveLists() {
+  const props = PropertiesService.getScriptProperties();
+  const ids = JSON.parse(props.getProperty('DRIVE_FOLDERS') || '[]'), keep = [];
+  ids.forEach(id => { try { drive_(id, true); keep.push(id); } catch (e) { Logger.log(id + ': ' + e.message); } });
+  props.setProperty('DRIVE_FOLDERS', JSON.stringify(keep));   // forget folders that were deleted or unshared
+}
+// Run once from the editor.
+function setupDrive() {
+  DriveApp.getRootFolder();                                   // asks for Drive access
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'refreshDriveLists').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('refreshDriveLists').timeBased().everyHours(2).create();
+  refreshDriveLists();
+  Logger.log('Done. Drive lists are rebuilt every 2 hours. Now Deploy → Manage deployments → Edit → New version → Deploy.');
 }

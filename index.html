@@ -169,10 +169,13 @@
     <ol>
       <li>In Google Drive, open the folder → <b>Share</b> → General access: <b>Anyone with the link</b>, <b>Viewer</b>. The script only lists folders shared this way, so your other files stay private.</li>
       <li>Tap <b>Copy link</b> and paste it below.</li>
-      <li>If you set up the script before 13 Dec 2026: paste the new <code>WallpaperSync.gs</code>, run <b>testDrive</b> once and allow Drive access, then <b>Deploy → Manage deployments → Edit → New version → Deploy</b>.</li>
+      <li>If you set up the script before 14 Dec 2026: paste the new <code>WallpaperSync.gs</code>, run <b>setupDrive</b> once and allow access, then <b>Deploy → Manage deployments → Edit → New version → Deploy</b>.</li>
     </ol>
-    <div class="keyrow"><input id="driveIn" placeholder="Google Drive folder link" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div id="driveBox"></div>
+    <button class="btn plain" id="addDrive" style="margin-bottom:8px">+ Add another folder</button>
     <button class="btn plain" id="saveDrive">Save</button>
+    <button class="btn plain" id="refreshDrive" style="margin-top:8px">Look for new pictures now</button>
+    <p style="font-size:12.5px;color:var(--muted)">Up to 5 folders, up to 400 pictures each. New pictures show up within 2 hours by themselves, or straight away with the button above.</p>
   </div>
   <div class="card">
     <h2>More photos: free keys (optional)</h2>
@@ -196,7 +199,7 @@
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 14</b> · 13 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 15</b> · 14 Dec 2026</p>
   <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: DeviantArt artists (downloads allowed by the artist), Openverse (Creative Commons; licence shown), Pixabay, Google Earth View, The Metropolitan Museum of Art (public domain), Alpha Coders (phone wallpapers, private personal use; © their owners), Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Art Institute of Chicago (CC0), Unsplash and Pexels photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), NASA APOD, and Wallhaven (artwork belongs to its creators; for personal wallpaper use). Each picture links to its source.</p>
 </div>
 
@@ -250,10 +253,11 @@ const SOURCES = {
 // Which sources Mixed uses (⚙︎ → Mixed shows). All on unless switched off.
 let mixOff = new Set(store.get('mixOff', []));
 const mixOn = k => !mixOff.has(k);
-const available = k => SOURCES[k] && (SOURCES[k].drive ? !!(SYNC && DRIVE) : true) && (SOURCES[k].key ? !!KEYS[SOURCES[k].key] : true) && ((SOURCES[k].wh || SOURCES[k].sync || SOURCES[k].alpha || SOURCES[k].da) ? !!SYNC : true) && (SOURCES[k].alpha ? !!KEYS.alpha : true) && (SOURCES[k].da ? !!(KEYS.daId && KEYS.daSecret) : true);
+const available = k => SOURCES[k] && (SOURCES[k].drive ? !!(SYNC && DRIVE.length) : true) && (SOURCES[k].key ? !!KEYS[SOURCES[k].key] : true) && ((SOURCES[k].wh || SOURCES[k].sync || SOURCES[k].alpha || SOURCES[k].da) ? !!SYNC : true) && (SOURCES[k].alpha ? !!KEYS.alpha : true) && (SOURCES[k].da ? !!(KEYS.daId && KEYS.daSecret) : true);
 const PAGED = new Set(['unsplash', 'pexels', 'art', 'anime', 'games', 'movies', 'nasa', 'paint', 'alpha', 'da', 'openverse', 'pixabay', 'met']);
 let SYNC = store.get('sync', '');           // Wallpaper Sync script address (for Wallhaven)
-let DRIVE = store.get('drive', '');         // Google Drive folder id (My Drive source)
+let DRIVE = store.get('drive', []);         // Google Drive folder ids (My Drive source), up to 5
+if (!Array.isArray(DRIVE)) DRIVE = DRIVE ? [DRIVE] : [];   // version 13 kept one folder as text
 
 // Older saved photos (before sources existed) were all Picsum.
 function fix(p) { return p && p.full ? p : picsumPhoto({ id: p.id, author: p.author }); }
@@ -513,19 +517,55 @@ function getMet(q, inMix) {
 // Your own pictures from a Google Drive folder shared by link, listed by the Wallpaper Sync script.
 // Drive makes the sizes: 480 px wide for the grid, 2400 px for the wallpaper (smaller originals stay as they are).
 const driveImg = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
-function getDrive() {
+function getDrive(fresh) {
   if (!SYNC) return Promise.reject(new Error('needsync'));
-  if (!DRIVE) return Promise.reject(new Error('needdrive'));
-  return fetch(SYNC + '?api=drive&folder=' + encodeURIComponent(DRIVE)).then(r => r.json()).then(d => {
+  if (!DRIVE.length) return Promise.reject(new Error('needdrive'));
+  const one = id => fetch(SYNC + '?api=drive&folder=' + encodeURIComponent(id) + (fresh ? '&fresh=1' : '')).then(r => r.json()).then(d => {
     if (d.error) throw new Error(d.error);
     if (!d.data) throw new Error('Update the Wallpaper Sync script (new version) to use My Drive');
-    return d.data.map(f => ({ src: 'drive', id: 'gd' + f.id, author: f.name, thumb: driveImg(f.id, 480), full: driveImg(f.id, 2400),
-      link: 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view' }));
+    return d.data;
+  });
+  // all folders at once; a folder that fails is skipped unless every folder fails
+  return Promise.all(DRIVE.map(id => one(id).then(v => ({ v }), e => ({ e })))).then(rs => {
+    const ok = rs.filter(r => r.v);
+    if (!ok.length) throw rs[0].e;
+    const seenId = {}, out = [];
+    ok.forEach(r => r.v.forEach(f => { if (seenId[f.id]) return; seenId[f.id] = 1;
+      out.push({ src: 'drive', id: 'gd' + f.id, author: f.name, thumb: driveImg(f.id, 480), full: driveImg(f.id, 2400),
+        link: 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view' }); }));
+    return out;
   });
 }
 
+/* Mixed loads fast: each source's last answer is kept on the phone. If it is recent it is used at once
+   (and refreshed quietly in the background when older than 15 minutes). A source with nothing saved gets
+   at most 4 seconds; if it answers later, its pictures are saved and come in next time. */
+const MIX_WAIT = 4000, KEEP = { drive: 6 * 3600e3 }, KEEP_DEFAULT = 3 * 3600e3, REFRESH_AFTER = 15 * 60e3;
+const cacheKey = k => 'mc-' + k;
+function getCache(k) { try { const v = JSON.parse(localStorage.getItem(cacheKey(k)) || 'null'); return v && Array.isArray(v.d) ? v : null; } catch (e) { return null; } }
+function putCache(k, d) { if (!d || !d.length) return; const v = JSON.stringify({ t: Date.now(), d: d.slice(0, 400) });
+  try { localStorage.setItem(cacheKey(k), v); } catch (e) { try { Object.keys(localStorage).filter(x => x.startsWith('mc-')).forEach(x => localStorage.removeItem(x)); localStorage.setItem(cacheKey(k), v); } catch (e2) {} } }
+function dropCache(k) { try { Object.keys(localStorage).filter(x => x === cacheKey(k) || x.startsWith(cacheKey(k) + ':')).forEach(x => localStorage.removeItem(x)); } catch (e) {} }
+const busy = {};
+function refresh(k, fn) {
+  if (!busy[k]) busy[k] = Promise.resolve().then(fn).then(d => { putCache(k, d); return d; }).finally(() => { delete busy[k]; });
+  return busy[k];
+}
+// Same idea for the My Drive tab, but it waits for the list the first time (there is nothing else to show).
+function quickFull(k, fn) {
+  const c = getCache(k), age = c ? Date.now() - c.t : Infinity;
+  if (c && age < (KEEP[k] || KEEP_DEFAULT)) { if (age > REFRESH_AFTER) refresh(k, fn).catch(() => {}); return Promise.resolve(c.d); }
+  return refresh(k, fn);
+}
+function quick(k, fn) {
+  const c = getCache(k), base = k.split(':')[0], age = c ? Date.now() - c.t : Infinity;
+  if (c && age < (KEEP[base] || KEEP_DEFAULT)) { if (age > REFRESH_AFTER) refresh(k, fn).catch(() => {}); return Promise.resolve(c.d); }
+  const live = refresh(k, fn).catch(() => (c ? c.d : []));
+  return Promise.race([live, new Promise(r => setTimeout(() => r(c ? c.d : []), MIX_WAIT))]);
+}
+
 function fetchSource(src, q) {
-  if (src === 'drive') return getDrive();
+  if (src === 'drive') return quickFull('drive', () => getDrive());
   if (src === 'da') return getDa(q);
   if (src === 'openverse') return getOpenverse(q);
   if (src === 'pixabay') return getPixabay(q);
@@ -544,25 +584,25 @@ function fetchSource(src, q) {
   // Mixed: every source switched on in ⚙︎ that is set up, taking turns. Photo sources follow the
   // category picked in Mixed; Anime, Games, Movies and Art & 3D use their own popular lists.
   const on = k => mixOn(k) && available(k);
-  const parts = [];
-  if (on('picsum')) parts.push(getPicsum());
-  if (on('wiki')) parts.push(getWiki());
-  if (on('nasa')) parts.push(getNasa());
-  if (on('paint')) parts.push(getPaint());
-  if (on('unsplash')) parts.push(getUnsplash(q || CAT));
-  if (on('pexels')) parts.push(getPexels(q || CAT));
-  if (on('bing')) parts.push(getBing());
-  if (on('drive')) parts.push(getDrive());
-  if (on('alpha')) parts.push(getAlpha('', true));
-  if (on('wpcom')) parts.push(getWpcom('', true));
-  if (on('da')) parts.push(getDa('', true));
-  if (on('openverse')) parts.push(getOpenverse('', true));
-  if (on('pixabay')) parts.push(getPixabay('', true));
-  if (on('earth')) parts.push(getEarth());
-  if (on('met')) parts.push(getMet('', true));
-  ['art', 'anime', 'games', 'movies'].forEach(k => { if (on(k)) parts.push(getWallhaven(k, '', true)); });
+  const parts = [], job = (key, fn) => parts.push(quick(key, fn));
+  if (on('picsum')) job('picsum', () => getPicsum());
+  if (on('wiki')) job('wiki', () => getWiki());
+  if (on('nasa')) job('nasa', () => getNasa());
+  if (on('paint')) job('paint', () => getPaint());
+  if (on('unsplash')) job('unsplash:' + (q || CAT), () => getUnsplash(q || CAT));
+  if (on('pexels')) job('pexels:' + (q || CAT), () => getPexels(q || CAT));
+  if (on('bing')) job('bing', () => getBing());
+  if (on('drive')) job('drive', () => getDrive());
+  if (on('alpha')) job('alpha', () => getAlpha('', true));
+  if (on('wpcom')) job('wpcom', () => getWpcom('', true));
+  if (on('da')) job('da', () => getDa('', true));
+  if (on('openverse')) job('openverse', () => getOpenverse('', true));
+  if (on('pixabay')) job('pixabay', () => getPixabay('', true));
+  if (on('earth')) job('earth', () => getEarth());
+  if (on('met')) job('met', () => getMet('', true));
+  ['art', 'anime', 'games', 'movies'].forEach(k => { if (on(k)) job(k, () => getWallhaven(k, '', true)); });
   if (!parts.length) return Promise.reject(new Error('Mixed has no sources switched on (⚙︎ → Mixed shows)'));
-  return Promise.all(parts.map(p => p.catch(() => []))).then(rs => {
+  return Promise.all(parts).then(rs => {
     // Your Drive pictures: a fresh random order every time (seen or not), two in every round, first in the round.
     const mine = shuffleArr([].concat(...rs.filter(r => r.length && r[0].src === 'drive')));
     const lists = rs.filter(r => !(r.length && r[0].src === 'drive'))
@@ -598,7 +638,8 @@ function newSuggestions() {
     if (my !== gen) return;
     if (!PAGED.has(SRC) && SRC !== 'mix') all = shuffleArr(all);
     const fresh = all.filter(p => !seen.has(p.id));          // ones you have not been shown come first
-    pool = SRC === 'mix' || fresh.length < 12 ? all : fresh; shown = 0;   // Mixed already puts unseen ones first
+    // Mixed already puts unseen ones first; your own Drive pictures are never left out, unseen ones just come first
+    pool = SRC === 'mix' || fresh.length < 12 ? all : SRC === 'drive' ? fresh.concat(all.filter(p => seen.has(p.id))) : fresh; shown = 0;
     if (TAB !== 'new') return;
     if (!pool.length) { $('grid').innerHTML = `<div class="empty" style="grid-column:1/-1">Nothing found${q ? ' for "' + esc(q) + '"' : ''}. Try another source or tap ↻.</div>`; return; }
     $('grid').innerHTML = ''; more();
@@ -612,7 +653,7 @@ function newSuggestions() {
       ? `<div class="empty" style="grid-column:1/-1">${SOURCES[SRC].name} needs a free key.<br><br><button class="more" id="goKeys">Add the key</button></div>`
       : `<div class="empty" style="grid-column:1/-1">${esc(e.message || 'Could not reach the photo service')}.<br>Check the internet and tap ↻.</div>`;
     if ($('goSync')) $('goSync').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('syncIn').scrollIntoView({ block: 'center' }), 50); };
-    if ($('goDrive')) $('goDrive').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('driveIn').scrollIntoView({ block: 'center' }), 50); };
+    if ($('goDrive')) $('goDrive').onclick = () => { $('openHelp').onclick(); setTimeout(() => $('driveBox').scrollIntoView({ block: 'center' }), 50); };
     if ($('goKeys')) $('goKeys').onclick = () => { $('openHelp').onclick(); setTimeout(() => $({ alpha: 'kAlpha', pixabay: 'kPixabay', da: 'kDaId' }[SRC] || 'kUnsplash').scrollIntoView({ block: 'center' }), 50); };
   });
 }
@@ -754,7 +795,7 @@ $('test').onclick = () => { store.set('setupSeen', true); setWallpaper(null); };
 
 /* ════════════ settings ════════════ */
 $('openHelp').onclick = () => { $('main').hidden = true; $('surprise').hidden = true; $('help').hidden = false; scrollTo(0, 0);
-  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('kAlpha').value = KEYS.alpha || ''; $('kWpcom').value = KEYS.wpcom || ''; $('kPixabay').value = KEYS.pixabay || ''; $('kDaId').value = KEYS.daId || ''; $('kDaSecret').value = KEYS.daSecret || ''; $('syncIn').value = SYNC; $('driveIn').value = DRIVE ? 'https://drive.google.com/drive/folders/' + DRIVE : ''; drawMixChips(); };
+  $('kUnsplash').value = KEYS.unsplash; $('kPexels').value = KEYS.pexels; $('kAlpha').value = KEYS.alpha || ''; $('kWpcom').value = KEYS.wpcom || ''; $('kPixabay').value = KEYS.pixabay || ''; $('kDaId').value = KEYS.daId || ''; $('kDaSecret').value = KEYS.daSecret || ''; $('syncIn').value = SYNC; drawDriveBox(); drawMixChips(); };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => window.open(b.dataset.go, '_blank'));
 $('linkSet').onclick = () => {
   const u = $('linkIn').value.trim();
@@ -779,15 +820,35 @@ $('saveSync').onclick = () => {
   SYNC = u; store.set('sync', SYNC); toast(SYNC ? 'Saved. Try Anime, Games, Movies or Art & 3D.' : 'Removed');
   if (SYNC) { SRC = 'anime'; store.set('src', SRC); CAT = ''; } pool = []; $('closeHelp').onclick(); showTab('new');
 };
+const driveRow = v => `<div class="keyrow"><input class="driveIn" placeholder="Google Drive folder link" value="${esc(v)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
+function drawDriveBox() {
+  const rows = DRIVE.map(id => 'https://drive.google.com/drive/folders/' + id);
+  $('driveBox').innerHTML = (rows.length ? rows : ['']).map(driveRow).join('');
+  $('addDrive').hidden = DRIVE.length >= 5;
+}
+$('addDrive').onclick = () => {
+  if ($('driveBox').querySelectorAll('.driveIn').length >= 5) return toast('Up to 5 folders');
+  $('driveBox').insertAdjacentHTML('beforeend', driveRow('')); $('driveBox').lastElementChild.querySelector('input').focus();
+};
 $('saveDrive').onclick = () => {
-  const v = $('driveIn').value.trim();
-  const m = v.match(/\/folders\/([\w-]{15,})/) || v.match(/[?&]id=([\w-]{15,})/) || v.match(/^([\w-]{15,})$/);
-  if (v && !m) return toast('Paste the folder link from Google Drive (Share → Copy link)');
-  DRIVE = m ? m[1] : ''; store.set('drive', DRIVE);
-  if (!DRIVE) return toast('Removed');
+  const ids = [];
+  for (const inp of $('driveBox').querySelectorAll('.driveIn')) {
+    const v = inp.value.trim(); if (!v) continue;
+    const m = v.match(/\/folders\/([\w-]{15,})/) || v.match(/[?&]id=([\w-]{15,})/) || v.match(/^([\w-]{15,})$/);
+    if (!m) { inp.focus(); return toast('Paste the folder link from Google Drive (Share → Copy link)'); }
+    if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
+  }
+  DRIVE = ids.slice(0, 5); store.set('drive', DRIVE); dropCache('drive'); drawDriveBox();
+  if (!DRIVE.length) return toast('Removed');
   if (!SYNC) return toast('Saved. Now set up the Wallpaper Sync script above.');
-  toast('Saved. Showing your Drive pictures.');
+  toast(DRIVE.length === 1 ? 'Saved. Showing your Drive pictures.' : 'Saved ' + DRIVE.length + ' folders. Showing your Drive pictures.');
   SRC = 'drive'; store.set('src', SRC); CAT = ''; pool = []; $('closeHelp').onclick(); showTab('new');
+};
+$('refreshDrive').onclick = () => {
+  if (!SYNC || !DRIVE.length) return toast('Add a folder first');
+  $('refreshDrive').textContent = 'Looking… (can take up to a minute)';
+  getDrive(true).then(list => { putCache('drive', list); toast(list.length + ' pictures in your Drive folders'); pool = []; })
+    .catch(e => toast(e.message)).then(() => { $('refreshDrive').textContent = 'Look for new pictures now'; });
 };
 $('closeHelp').onclick = () => { $('help').hidden = true; $('main').hidden = false; $('surprise').hidden = false; drawPickers(); if (!pool.length && TAB === 'new') newSuggestions(); };
 $('saveKeys').onclick = () => {

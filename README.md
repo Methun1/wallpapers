@@ -29,7 +29,10 @@ Optional: a Shortcuts automation can give you a new wallpaper every morning (ste
 ## My Drive (your own pictures, version 13)
 1. Put your wallpapers in one Google Drive folder (subfolders are fine, two levels down).
 2. Drive → the folder → Share → General access: "Anyone with the link", Viewer → Copy link.
-3. Wallpaper Sync script: paste the new `WallpaperSync.gs`, run `testDrive` once and allow Drive access, then Deploy → Manage deployments → Edit → New version → Deploy (the address stays the same).
-4. Wallpapers app → ⚙︎ → "Your own pictures from Google Drive" → paste the link → Save.
+3. Wallpaper Sync script: paste the new `WallpaperSync.gs`, run `setupDrive` once and allow access (it also rebuilds the Drive lists every 2 hours), then Deploy → Manage deployments → Edit → New version → Deploy (the address stays the same).
+4. Wallpapers app → ⚙︎ → "Your own pictures from Google Drive" → paste the link ("+ Add another folder" for up to 5) → Save.
 
-The script only lists folders and files shared by link, so the rest of your Drive stays private. New pictures show up within 10 minutes.
+The script only lists folders and files shared by link, so the rest of your Drive stays private. New pictures show up within 2 hours, or at once with "Look for new pictures now".
+
+## Fast Mixed (version 15)
+Each source's last pictures are kept on the phone, so Mixed opens at once and refreshes in the background. A source that has nothing saved gets at most 4 seconds; if it is slower, its pictures come in next time.
