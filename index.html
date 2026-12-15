@@ -153,8 +153,8 @@
     <div class="chips" id="mixChips" style="flex-wrap:wrap;margin:0;padding:0"></div>
   </div>
   <div class="card">
-    <h2>Bing, Wikimedia and Google Drive (optional)</h2>
-    <p>Bing's daily pictures, Wikimedia featured pictures and your own Google Drive pictures come through a small Google script you make once.</p>
+    <h2>Bing and Google Drive (optional)</h2>
+    <p>Bing's daily pictures and your own Google Drive pictures come through a small Google script you make once.</p>
     <ol>
       <li>script.google.com → <b>New project</b> → name it <b>Wallpaper Sync</b> → paste <code>WallpaperSync.gs</code> → Save.</li>
       <li>Run <b>test</b> → allow access. The log should say it found some wallpapers.</li>
@@ -179,7 +179,7 @@
   </div>
   <div class="card">
     <h2>More photos: free keys (optional)</h2>
-    <p><b>Unsplash</b> has millions of photos with search and categories, but asks each app for a free key. Without a key you still get Picsum, Wikimedia, NASA and Paintings.</p>
+    <p><b>Unsplash</b> has millions of photos with search and categories, but asks each app for a free key. Without a key you still get Picsum, NASA, Earth View and Wallpapers.com.</p>
     <p><b>Unsplash:</b> unsplash.com/developers → Register as a developer → <b>New Application</b> → accept the terms → name it "My wallpapers" → copy the <b>Access Key</b>.</p>
     <div class="keyrow"><input id="kUnsplash" placeholder="Unsplash Access Key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <p style="margin-top:14px"><b>Wallpapers.com</b> works without a key. A free key (wallpapers.com → sign in → account → API keys) only raises its speed limit.</p>
@@ -190,8 +190,8 @@
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 17</b> · 15 Dec 2026</p>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Openverse (Creative Commons; licence shown), Google Earth View, The Metropolitan Museum of Art (public domain), Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Art Institute of Chicago (CC0), Unsplash photographers, picsum.photos, Wikimedia Commons featured pictures (free licences), and your own Google Drive pictures. Each picture links to its source.</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 18</b> · 15 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Google Earth View, Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Unsplash photographers, picsum.photos, and your own Google Drive pictures. Each picture links to its source.</p>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -212,7 +212,7 @@ let KEYS = store.get('keys', { unsplash: '', pexels: '' });
 let favs = store.get('favs', []).map(fix), hist = store.get('hist', []).map(fix);
 let SC = store.get('scName', 'Set Wallpaper');
 let TAB = 'new', SRC = store.get('src', 'mix'), CAT = store.get('cat', ''), QUERY = '';
-// (Pexels, Alpha Coders, Pixabay, DeviantArt and the Wallhaven sources were removed on 15 Dec 2026)
+// (Pexels, Alpha Coders, Pixabay, DeviantArt, the Wallhaven sources, Openverse, The Met, Paintings and Wikimedia were removed on 15 Dec 2026)
 let pool = [], shown = 0, cur = -1, list = [], seen = new Set(store.get('seen2', [])), gen = 0, pageNo = 1;
 
 /* ════════════ sources ════════════
@@ -225,13 +225,9 @@ const SOURCES = {
   drive:    { name: 'My Drive', drive: true },
   unsplash: { name: 'Unsplash', key: 'unsplash', cats: PHOTO_CATS },
   wpcom:    { name: 'Wallpapers.com', cats: ['', 'Aesthetic', 'Anime', 'Dark', 'Black', 'Nature', 'Cool', 'Cute', 'Space', 'Islamic', 'Cars', 'Marvel'] },
-  openverse:{ name: 'Openverse', cats: ['', 'Nature', 'Mountains', 'Sea', 'Forest', 'Sky', 'Flowers', 'City', 'Night', 'Autumn', 'Snow'] },
   earth:    { name: 'Earth View' },
-  met:      { name: 'The Met', cats: ['', 'Landscape', 'Flowers', 'Japanese', 'Sea', 'Night', 'Mountains', 'Birds', 'Impressionism', 'Islamic art', 'Garden'] },
   bing:     { name: 'Bing', sync: true },
   nasa:     { name: 'Space · NASA', cats: ['', 'Galaxy', 'Nebula', 'Earth from space', 'Planets', 'Moon', 'Hubble', 'Webb', 'Aurora', 'Saturn', 'Mars'] },
-  paint:    { name: 'Paintings', cats: ['', 'Landscape', 'Monet', 'Van Gogh', 'Hokusai', 'Flowers', 'Sea', 'Night', 'Japanese prints', 'Mountains', 'Garden'] },
-  wiki:     { name: 'Wikimedia' },
   picsum:   { name: 'Picsum' }
 };
 // Which sources Mixed uses (⚙︎ → Mixed shows). All on unless switched off.
@@ -275,58 +271,6 @@ function getUnsplash(q) {
 }
 
 
-// Wikimedia Commons "Featured pictures" (picked by its editors, free licences). Tall pictures come first;
-// if too few come back, square and wide ones fill in (iPhone fills the screen from the middle).
-// If the category gives nothing, Wikipedia's "Picture of the day" for random dates is used instead.
-function getWiki() {
-  if (SYNC) return fetch(SYNC + '?api=wiki').then(r => r.json()).then(d => {
-    if (d.error) throw new Error(d.error);
-    if (!d.data) return getWikiDirect();                           // older script without Wikimedia
-    if (!d.data.length) throw new Error('Wikimedia gave no pictures' + (d.notes && d.notes.length ? ': ' + d.notes.join('; ') : ''));
-    return d.data.map(w => ({ src: 'wiki', id: 'wk' + w.id, author: w.author, thumb: w.thumb, full: w.full, link: w.link }));
-  }).catch(e => getWikiDirect().catch(() => { throw e; }));
-  return getWikiDirect();
-}
-function getWikiDirect() {
-  const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=categorymembers' +
-    '&gcmtitle=' + encodeURIComponent('Category:Featured pictures on Wikimedia Commons') + '&gcmtype=file&gcmlimit=50' +
-    '&gcmsort=timestamp&gcmdir=asc&prop=imageinfo&iiprop=url|size|user&iiurlwidth=1920&gcmstart=';
-  const starts = [0, 1, 2, 3].map(() => `${2008 + rnd(17)}-${String(1 + rnd(12)).padStart(2, '0')}-01T00:00:00Z`);
-  let lastErr = '';
-  return Promise.all(starts.map(st => fetch(api + st).then(r => r.json())
-      .then(d => { if (d.error) lastErr = d.error.info || d.error.code; return d; })
-      .catch(e => { lastErr = e.message; return {}; })))
-    .then(rs => {
-      const tall = [], other = [];
-      rs.forEach(d => Object.values((d.query && d.query.pages) || {}).forEach(pg => {
-        const ii = pg.imageinfo && pg.imageinfo[0];
-        if (!ii || !/\.(jpe?g|png)$/i.test(ii.url || '')) return;
-        const p = { src: 'wiki', id: 'wk' + pg.pageid, author: ii.user || 'Wikimedia Commons',
-          thumb: wikiSize(ii.thumburl, ii.url, 330, ii.width), full: wikiSize(ii.thumburl, ii.url, 1920, ii.width),
-          link: ii.descriptionurl || ('https://commons.wikimedia.org/wiki/' + encodeURIComponent(pg.title || '')) };
-        (ii.height >= ii.width ? tall : other).push(p);
-      }));
-      const out = tall.length >= 10 ? tall : tall.concat(other);
-      if (out.length) return out;
-      return getPotd().then(a => { if (!a.length) throw new Error('Wikimedia did not answer' + (lastErr ? ': ' + lastErr : '')); return a; });
-    });
-}
-// Wikimedia only serves thumbnails at its standard widths (since 2026); any other width is refused.
-// A thumbnail address ends in /NNNpx-name; swap NNN for a standard width, or use the original if it is smaller.
-function wikiSize(thumb, orig, w, origW) {
-  if (origW && origW <= w) return orig;
-  return thumb && /\/\d+px-/.test(thumb) ? thumb.replace(/\/\d+px-/, '/' + w + 'px-') : orig;
-}
-function getPotd() {
-  const days = [...Array(14)].map(() => { const d = new Date(Date.now() - (1 + rnd(3000)) * 86400000);
-    return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`; });
-  return Promise.all(days.map(d => fetch('https://api.wikimedia.org/feed/v1/wikipedia/en/featured/' + d).then(r => r.json()).catch(() => ({}))))
-    .then(rs => rs.map(r => r.image).filter(im => im && im.image && /\.(jpe?g|png)$/i.test(im.image.source || '')).map(im => ({
-      src: 'wiki', id: 'wp' + im.title, author: ((im.artist && im.artist.text) || 'Wikimedia Commons').slice(0, 60),
-      thumb: wikiSize(im.thumbnail && im.thumbnail.source, im.image.source, 330, im.image.width),
-      full: wikiSize(im.thumbnail && im.thumbnail.source, im.image.source, 1920, im.image.width),
-      link: im.file_page || 'https://commons.wikimedia.org' })));
-}
 
 // NASA Image and Video Library: NASA's public archive (public domain). The grid uses the small
 // preview; the wallpaper uses the 1920-pixel "large" JPG (originals are sometimes TIFF files).
@@ -354,25 +298,6 @@ function getNasa(q) {
     });
 }
 
-// Art Institute of Chicago: public-domain paintings and prints (CC0), served at any size by its image service.
-function getPaint(q) {
-  const words = q || CAT || ['landscape', 'impressionism', 'flowers', 'sea', 'japanese print', 'garden', 'night', 'mountain'][rnd(8)];
-  const url = 'https://api.artic.edu/api/v1/artworks/search?q=' + encodeURIComponent(words) +
-    '&query[term][is_public_domain]=true&fields=id,title,artist_title,image_id,thumbnail&limit=60&page=' + pageNo;
-  return fetch(url).then(r => { if (!r.ok) throw new Error('Art Institute replied ' + r.status); return r.json(); }).then(d => {
-    const tall = [], other = [];
-    (d.data || []).forEach(a => {
-      if (!a.image_id) return;
-      const iiif = 'https://www.artic.edu/iiif/2/' + a.image_id;
-      const p = { src: 'paint', id: 'ai' + a.id, author: (a.title || '') + (a.artist_title ? ' · ' + a.artist_title : ''),
-        thumb: iiif + '/full/400,/0/default.jpg', full: iiif + '/full/1686,/0/default.jpg', thumb2: iiif + '/full/843,/0/default.jpg',
-        link: 'https://www.artic.edu/artworks/' + a.id };
-      const t = a.thumbnail || {};
-      (t.height && t.width && t.height >= t.width ? tall : other).push(p);
-    });
-    return tall.concat(other);
-  });
-}
 
 
 // Bing's daily pictures, phone-shaped (1080 × 1920), through the Wallpaper Sync script.
@@ -408,14 +333,6 @@ function getWpcom(q, inMix) {
   return next(0);
 }
 
-// ---- Openverse: openly licensed photos and art, tall only (no key)
-function getOpenverse(q, inMix) {
-  const words = q || (inMix ? '' : CAT) || ['landscape', 'nature', 'sunset', 'mountains', 'sky'][rnd(5)];
-  return fetch('https://api.openverse.org/v1/images/?aspect_ratio=tall&size=large&mature=false&page_size=20&page=' + Math.min(pageNo, 12) + '&q=' + encodeURIComponent(words))
-    .then(r => { if (r.status === 429) throw new Error('Openverse is busy, try again in a minute'); if (!r.ok) throw new Error('Openverse replied ' + r.status); return r.json(); })
-    .then(d => (d.results || []).filter(x => x.url && /\.(jpe?g|png)(\?|$)/i.test(x.url)).map(x => ({ src: 'openverse', id: 'ov' + x.id,
-      author: (x.title || '') + (x.creator ? ' · ' + x.creator : ''), lic: (x.license || '').toUpperCase(), thumb: x.thumbnail || x.url, full: x.url, link: x.foreign_landing_url || 'https://openverse.org' })));
-}
 // ---- Google Earth View: satellite landscapes Google offers as wallpapers (list published on GitHub)
 let earthList = null;
 function getEarth() {
@@ -424,17 +341,6 @@ function getEarth() {
     .then(a => (earthList = (Array.isArray(a) ? a : []).filter(x => x && x.image)));
   return ready.then(a => shuffleArr(a.slice()).slice(0, 60).map(x => ({ src: 'earth', id: 'ev' + x.image.replace(/\D/g, ''),
     author: [x.region, x.country].filter(Boolean).join(', ') || 'Earth', thumb: x.image, full: x.image, link: x.map || 'https://earthview.withgoogle.com' })));
-}
-// ---- The Met: public-domain works from the Metropolitan Museum of Art (no key)
-const metIds = {};
-function getMet(q, inMix) {
-  const words = q || (inMix ? '' : CAT) || ['landscape', 'flowers', 'japanese woodblock', 'sea', 'mountains', 'garden'][rnd(6)];
-  const ids = metIds[words] ? Promise.resolve(metIds[words]) : fetch('https://collectionapi.metmuseum.org/public/collection/v1/search?hasImages=true&q=' + encodeURIComponent(words))
-    .then(r => r.json()).then(d => (metIds[words] = shuffleArr((d.objectIDs || []).slice(0, 400))));
-  return ids.then(all => Promise.all(all.slice((pageNo - 1) * 24, pageNo * 24).map(id =>
-      fetch('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + id).then(r => r.ok ? r.json() : null).catch(() => null))))
-    .then(objs => objs.filter(o => o && o.isPublicDomain && o.primaryImage).map(o => ({ src: 'met', id: 'mt' + o.objectID,
-      author: (o.title || '') + (o.artistDisplayName ? ' · ' + o.artistDisplayName : ''), thumb: o.primaryImageSmall || o.primaryImage, full: o.primaryImage, link: o.objectURL })));
 }
 
 // Your own pictures from a Google Drive folder shared by link, listed by the Wallpaper Sync script.
@@ -489,31 +395,23 @@ function quick(k, fn) {
 
 function fetchSource(src, q) {
   if (src === 'drive') return quickFull('drive', () => getDrive());
-  if (src === 'openverse') return getOpenverse(q);
   if (src === 'earth') return getEarth();
-  if (src === 'met') return getMet(q);
   if (src === 'wpcom') return getWpcom(q);
   if (src === 'bing') return getBing();
   if (src === 'unsplash') return getUnsplash(q || CAT);
-  if (src === 'wiki') return getWiki();
   if (src === 'nasa') return getNasa(q);
-  if (src === 'paint') return getPaint(q);
   if (src === 'picsum') return getPicsum();
   // Mixed: every source switched on in ⚙︎ that is set up, taking turns. Photo sources follow the
   // category picked in Mixed; the other sources use their own lists.
   const on = k => mixOn(k) && available(k);
   const parts = [], job = (key, fn) => parts.push(quick(key, fn));
   if (on('picsum')) job('picsum', () => getPicsum());
-  if (on('wiki')) job('wiki', () => getWiki());
   if (on('nasa')) job('nasa', () => getNasa());
-  if (on('paint')) job('paint', () => getPaint());
   if (on('unsplash')) job('unsplash:' + (q || CAT), () => getUnsplash(q || CAT));
   if (on('bing')) job('bing', () => getBing());
   if (on('drive')) job('drive', () => getDrive());
   if (on('wpcom')) job('wpcom', () => getWpcom('', true));
-  if (on('openverse')) job('openverse', () => getOpenverse('', true));
   if (on('earth')) job('earth', () => getEarth());
-  if (on('met')) job('met', () => getMet('', true));
   if (!parts.length) return Promise.reject(new Error('Mixed has no sources switched on (⚙︎ → Mixed shows)'));
   return Promise.all(parts).then(rs => {
     // Your Drive pictures: a fresh random order every time (seen or not), two in every round, first in the round.
@@ -730,7 +628,7 @@ $('mixChips').addEventListener('click', e => {
 $('saveSync').onclick = () => {
   const u = $('syncIn').value.trim();
   if (u && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return toast('The address should start with https://script.google.com/ and end with /exec');
-  SYNC = u; store.set('sync', SYNC); toast(SYNC ? 'Saved. Try Bing or Wikimedia.' : 'Removed');
+  SYNC = u; store.set('sync', SYNC); toast(SYNC ? 'Saved. Try Bing.' : 'Removed');
   if (SYNC) { SRC = 'bing'; store.set('src', SRC); CAT = ''; } pool = []; $('closeHelp').onclick(); showTab('new');
 };
 const driveRow = v => `<div class="keyrow"><input class="driveIn" placeholder="Google Drive folder link" value="${esc(v)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;

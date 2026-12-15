@@ -40,3 +40,6 @@ Each source's last pictures are kept on the phone, so Mixed opens at once and re
 
 ## Version 17 (15 Dec 2026)
 Removed sources: Pexels, Alpha Coders, Pixabay, DeviantArt, and the Wallhaven ones (Art & 3D, Anime, Games, Movies). Their keys are no longer kept. The Wallpaper Sync script needs no change.
+
+## Version 18 (15 Dec 2026)
+Removed sources: Openverse, The Met, Paintings (Art Institute of Chicago) and Wikimedia. The Wallpaper Sync script needs no change.
