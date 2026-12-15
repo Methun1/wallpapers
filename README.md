@@ -36,3 +36,7 @@ The script only lists folders and files shared by link, so the rest of your Driv
 
 ## Fast Mixed (version 15)
 Each source's last pictures are kept on the phone, so Mixed opens at once and refreshes in the background. A source that has nothing saved gets at most 4 seconds; if it is slower, its pictures come in next time.
+
+
+## Version 17 (15 Dec 2026)
+Removed sources: Pexels, Alpha Coders, Pixabay, DeviantArt, and the Wallhaven ones (Art & 3D, Anime, Games, Movies). Their keys are no longer kept. The Wallpaper Sync script needs no change.
