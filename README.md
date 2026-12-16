@@ -43,3 +43,6 @@ Removed sources: Pexels, Alpha Coders, Pixabay, DeviantArt, and the Wallhaven on
 
 ## Version 18 (15 Dec 2026)
 Removed sources: Openverse, The Met, Paintings (Art Institute of Chicago) and Wikimedia. The Wallpaper Sync script needs no change.
+
+## Version 19 (16 Dec 2026)
+Settings show each Drive folder's picture count and how many are used, and a − / + control for pictures per folder (100 to 1,000, default 400). Needs the new WallpaperSync.gs (published as a new version).

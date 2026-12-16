@@ -26,7 +26,7 @@ function doGet(e) {
     if (p.api === 'alpha') return out_(alpha_(p));
     if (p.api === 'wpcom') return out_(wpcom_(p));
     if (p.api === 'da') return out_(da_(p));
-    if (p.api === 'drive') return out_(drive_(p.folder, p.fresh === '1'));
+    if (p.api === 'drive') return out_(drive_(p.folder, p.fresh === '1', p.max));
     return out_(wallhaven_(p));
   } catch (err) {
     return out_({ error: err.message });
@@ -218,32 +218,39 @@ function test() {
  * After adding this, run  setupDrive  once: it allows Drive access and makes the script rebuild the
  * lists every 2 hours in the background, so the app gets them at once. Then publish a new version.
  */
-const DRIVE_MAX = 400;
+const DRIVE_MAX = 400;                                      // pictures per folder unless the app asks for another number
+const DRIVE_LIMIT = 1000;                                   // the most the app may ask for (Google keeps saved answers under 100 KB)
+const DRIVE_COUNT_CAP = 2000;                               // pictures counted per folder at most
 const DRIVE_KEEP = 21600;                                   // 6 hours, the longest Google keeps a saved answer
-function drive_(folderId, fresh) {
-  const id = String(folderId || '').trim();
+function driveMax_(m) { m = Math.round(Number(m) || DRIVE_MAX); return Math.max(50, Math.min(DRIVE_LIMIT, m)); }
+function drive_(folderId, fresh, max) {
+  const id = String(folderId || '').trim(), lim = driveMax_(max);
   if (!/^[\w-]{15,}$/.test(id)) throw new Error('That is not a Google Drive folder link');
-  const cache = CacheService.getScriptCache(), key = 'gd_' + id;
+  const cache = CacheService.getScriptCache(), key = 'gd_' + id + '_' + lim;
   if (!fresh) { const hit = cache.get(key); if (hit) return JSON.parse(hit); }
   let folder;
   try { folder = DriveApp.getFolderById(id); } catch (e) { throw new Error('Folder not found in your Google Drive'); }
   if (!isPublic_(folder)) throw new Error('Share the folder first: in Google Drive → Share → General access → "Anyone with the link" (Viewer)');
-  rememberFolder_(id);
-  const out = [];
+  rememberFolder_(id, lim);
+  // 1. every picture in the folder and 2 levels of subfolders (up to 2,000), newest first
+  const all = [], t0 = Date.now();
   (function walk(f, depth) {
     const files = f.getFiles();
-    while (files.hasNext() && out.length < DRIVE_MAX) {
-      const file = files.next(), mime = file.getMimeType();
-      if (mime.indexOf('image/') !== 0) continue;
-      if (!isPublic_(file)) continue;
-      out.push({ id: file.getId(), name: file.getName().replace(/\.[^.]+$/, ''), t: file.getDateCreated().getTime() });
+    while (files.hasNext() && all.length < DRIVE_COUNT_CAP && Date.now() - t0 < 200000) {
+      const file = files.next();
+      if (file.getMimeType().indexOf('image/') === 0) all.push({ file: file, t: file.getDateCreated().getTime() });
     }
-    if (depth < 2) { const subs = f.getFolders(); while (subs.hasNext() && out.length < DRIVE_MAX) walk(subs.next(), depth + 1); }
+    if (depth < 2) { const subs = f.getFolders(); while (subs.hasNext() && all.length < DRIVE_COUNT_CAP) walk(subs.next(), depth + 1); }
   })(folder, 0);
-  out.sort((a, b) => b.t - a.t);                                          // newest first
-  const res = { folder: folder.getName(), data: out.map(f => ({ id: f.id, name: f.name })) };
+  all.sort((a, b) => b.t - a.t);
+  // 2. the newest ones that are shared by link, up to the limit
+  const out = [];
+  for (let i = 0; i < all.length && out.length < lim && Date.now() - t0 < 280000; i++) {
+    if (isPublic_(all[i].file)) out.push({ id: all[i].file.getId(), name: all[i].file.getName().replace(/\.[^.]+$/, '').slice(0, 40) });
+  }
+  const res = { folder: folder.getName(), total: all.length, capped: all.length >= DRIVE_COUNT_CAP, limit: lim, data: out };
   const str = JSON.stringify(res);
-  if (str.length < 95000) cache.put(key, str, DRIVE_KEEP);
+  if (str.length < 98000) cache.put(key, str, DRIVE_KEEP);
   return res;
 }
 function isPublic_(item) {
@@ -255,22 +262,25 @@ function testDrive() {
   const link = '';
   const m = link.match(/folders\/([\w-]+)/) || link.match(/^([\w-]{15,})$/);
   if (!m) { DriveApp.getRootFolder(); Logger.log('Drive access is allowed. To check a folder, paste its link in testDrive and run again.'); return; }
-  const r = drive_(m[1]);
-  Logger.log('Folder "' + r.folder + '": ' + r.data.length + ' pictures shared by link. First: ' + (r.data[0] ? r.data[0].name : 'none'));
+  const r = drive_(m[1], true);
+  Logger.log('Folder "' + r.folder + '": ' + r.total + (r.capped ? '+' : '') + ' pictures, ' + r.data.length + ' shared by link and used (limit ' + r.limit + '). First: ' + (r.data[0] ? r.data[0].name : 'none'));
 }
 
-// Folders the app has asked for (shared ones only), so the background job can keep their lists ready.
-function rememberFolder_(id) {
-  const props = PropertiesService.getScriptProperties();
-  const ids = JSON.parse(props.getProperty('DRIVE_FOLDERS') || '[]');
-  if (ids.indexOf(id) < 0) { ids.unshift(id); props.setProperty('DRIVE_FOLDERS', JSON.stringify(ids.slice(0, 10))); }
+// Folders the app has asked for (shared ones only) with their limit, so the background job can keep their lists ready.
+function savedFolders_() {
+  const raw = JSON.parse(PropertiesService.getScriptProperties().getProperty('DRIVE_FOLDERS') || '[]');
+  return raw.map(x => typeof x === 'string' ? { id: x, max: DRIVE_MAX } : x);   // older versions kept only the id
+}
+function rememberFolder_(id, max) {
+  const list = savedFolders_().filter(x => x.id !== id);              // the latest limit for a folder wins
+  list.unshift({ id: id, max: max });
+  PropertiesService.getScriptProperties().setProperty('DRIVE_FOLDERS', JSON.stringify(list.slice(0, 10)));
 }
 // Runs every 2 hours (set up by setupDrive): rebuilds each folder's list so the app never waits for it.
 function refreshDriveLists() {
-  const props = PropertiesService.getScriptProperties();
-  const ids = JSON.parse(props.getProperty('DRIVE_FOLDERS') || '[]'), keep = [];
-  ids.forEach(id => { try { drive_(id, true); keep.push(id); } catch (e) { Logger.log(id + ': ' + e.message); } });
-  props.setProperty('DRIVE_FOLDERS', JSON.stringify(keep));   // forget folders that were deleted or unshared
+  const keep = [];
+  savedFolders_().forEach(x => { try { drive_(x.id, true, x.max); keep.push(x); } catch (e) { Logger.log(x.id + ': ' + e.message); } });
+  PropertiesService.getScriptProperties().setProperty('DRIVE_FOLDERS', JSON.stringify(keep.slice(0, 10)));   // forget deleted or unshared folders
 }
 // Run once from the editor.
 function setupDrive() {

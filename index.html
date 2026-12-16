@@ -43,6 +43,7 @@
   .tile img.in { opacity: 1; }
   .tile .heart { position: absolute; top: 6px; right: 8px; font-size: 15px; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
   .tile .now { position: absolute; left: 6px; bottom: 6px; font-size: 11px; font-weight: 700; background: var(--ok); color: #04150d; border-radius: 6px; padding: 1px 6px; }
+  .more:disabled { opacity: .35; }
   .more { display: block; margin: 16px auto 0; border: none; border-radius: 12px; padding: 12px 20px; background: var(--chip); font-weight: 600; }
   .empty { text-align: center; color: var(--muted); padding: 50px 16px; }
   .surprise { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 16px); z-index: 5;
@@ -169,13 +170,22 @@
     <ol>
       <li>In Google Drive, open the folder → <b>Share</b> → General access: <b>Anyone with the link</b>, <b>Viewer</b>. The script only lists folders shared this way, so your other files stay private.</li>
       <li>Tap <b>Copy link</b> and paste it below.</li>
-      <li>If you set up the script before 14 Dec 2026: paste the new <code>WallpaperSync.gs</code>, run <b>setupDrive</b> once and allow access, then <b>Deploy → Manage deployments → Edit → New version → Deploy</b>.</li>
+      <li>If you set up the script before 16 Dec 2026: paste the new <code>WallpaperSync.gs</code>, run <b>setupDrive</b> once and allow access, then <b>Deploy → Manage deployments → Edit → New version → Deploy</b>.</li>
     </ol>
     <div id="driveBox"></div>
+    <div class="keyrow" style="align-items:center;justify-content:space-between;gap:10px;margin-top:6px">
+      <span><b>Pictures per folder</b><br><span style="font-size:12.5px;color:var(--muted)" id="dLimitTxt"></span></span>
+      <span style="display:flex;align-items:center;gap:6px;flex:none">
+        <button class="more" id="dLess" style="width:40px;padding:8px 0;margin:0;font-size:20px" aria-label="Fewer">−</button>
+        <b id="dLimit" style="min-width:48px;text-align:center"></b>
+        <button class="more" id="dMoreBtn" style="width:40px;padding:8px 0;margin:0;font-size:20px" aria-label="More">+</button>
+      </span>
+    </div>
+    <p id="dTotal" style="font-size:13px;margin:6px 0 10px"></p>
     <button class="btn plain" id="addDrive" style="margin-bottom:8px">+ Add another folder</button>
     <button class="btn plain" id="saveDrive">Save</button>
     <button class="btn plain" id="refreshDrive" style="margin-top:8px">Look for new pictures now</button>
-    <p style="font-size:12.5px;color:var(--muted)">Up to 5 folders, up to 400 pictures each. New pictures show up within 2 hours by themselves, or straight away with the button above.</p>
+    <p style="font-size:12.5px;color:var(--muted)">Up to 5 folders. The newest pictures of each folder are used, up to the number above. New pictures show up within 2 hours by themselves, or straight away with the button above.</p>
   </div>
   <div class="card">
     <h2>More photos: free keys (optional)</h2>
@@ -190,7 +200,7 @@
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 18</b> · 15 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 19</b> · 16 Dec 2026</p>
   <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Google Earth View, Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Unsplash photographers, picsum.photos, and your own Google Drive pictures. Each picture links to its source.</p>
 </div>
 
@@ -240,6 +250,9 @@ const PAGED = new Set(['unsplash', 'pexels', 'art', 'anime', 'games', 'movies', 
 let SYNC = store.get('sync', '');           // Wallpaper Sync script address (for Wallhaven)
 let DRIVE = store.get('drive', []);         // Google Drive folder ids (My Drive source), up to 5
 if (!Array.isArray(DRIVE)) DRIVE = DRIVE ? [DRIVE] : [];   // version 13 kept one folder as text
+const DRIVE_STEP = 100, DRIVE_MIN = 100, DRIVE_TOP = 1000;  // allowed pictures per folder: 100 to 1,000
+let DRIVE_MAX = store.get('driveMax', 400);
+let DINFO = store.get('driveInfo', {});      // per folder: name, total pictures, pictures used, limit, or an error
 
 // Older saved photos (before sources existed) were all Picsum.
 function fix(p) { return p && p.full ? p : picsumPhoto({ id: p.id, author: p.author }); }
@@ -349,13 +362,15 @@ const driveImg = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURICo
 function getDrive(fresh) {
   if (!SYNC) return Promise.reject(new Error('needsync'));
   if (!DRIVE.length) return Promise.reject(new Error('needdrive'));
-  const one = id => fetch(SYNC + '?api=drive&folder=' + encodeURIComponent(id) + (fresh ? '&fresh=1' : '')).then(r => r.json()).then(d => {
+  const one = id => fetch(SYNC + '?api=drive&folder=' + encodeURIComponent(id) + '&max=' + DRIVE_MAX + (fresh ? '&fresh=1' : '')).then(r => r.json()).then(d => {
     if (d.error) throw new Error(d.error);
     if (!d.data) throw new Error('Update the Wallpaper Sync script (new version) to use My Drive');
+    DINFO[id] = { name: d.folder || '', total: d.total, capped: !!d.capped, shown: d.data.length, limit: d.limit, at: Date.now() };
     return d.data;
-  });
+  }).catch(e => { DINFO[id] = { error: e.message, at: Date.now() }; throw e; });
   // all folders at once; a folder that fails is skipped unless every folder fails
   return Promise.all(DRIVE.map(id => one(id).then(v => ({ v }), e => ({ e })))).then(rs => {
+    store.set('driveInfo', DINFO); drawDriveInfo();
     const ok = rs.filter(r => r.v);
     if (!ok.length) throw rs[0].e;
     const seenId = {}, out = [];
@@ -631,12 +646,53 @@ $('saveSync').onclick = () => {
   SYNC = u; store.set('sync', SYNC); toast(SYNC ? 'Saved. Try Bing.' : 'Removed');
   if (SYNC) { SRC = 'bing'; store.set('src', SRC); CAT = ''; } pool = []; $('closeHelp').onclick(); showTab('new');
 };
-const driveRow = v => `<div class="keyrow"><input class="driveIn" placeholder="Google Drive folder link" value="${esc(v)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
+const driveRow = (v, id) => `<div class="keyrow" style="margin-bottom:2px"><input class="driveIn" placeholder="Google Drive folder link" value="${esc(v)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <div class="dinfo" data-id="${esc(id || '')}" style="font-size:12.5px;color:var(--muted);margin:0 2px 10px"></div>`;
 function drawDriveBox() {
-  const rows = DRIVE.map(id => 'https://drive.google.com/drive/folders/' + id);
-  $('driveBox').innerHTML = (rows.length ? rows : ['']).map(driveRow).join('');
+  $('driveBox').innerHTML = (DRIVE.length ? DRIVE.map(id => driveRow('https://drive.google.com/drive/folders/' + id, id)) : [driveRow('', '')]).join('');
   $('addDrive').hidden = DRIVE.length >= 5;
+  drawDriveInfo();
+  // folders not checked yet, or checked with another limit: ask now (the script answers from its saved list when it can)
+  if (SYNC && DRIVE.some(id => !DINFO[id] || DINFO[id].error || (DINFO[id].limit && DINFO[id].limit !== DRIVE_MAX))) checkDrive();
 }
+const n0 = n => Number(n).toLocaleString('en');
+function drawDriveInfo() {
+  if (!$('dLimit')) return;
+  $('dLimit').textContent = n0(DRIVE_MAX);
+  $('dLimitTxt').textContent = 'Allowed: ' + n0(DRIVE_MAX) + ' from each folder (' + n0(DRIVE_MIN) + ' to ' + n0(DRIVE_TOP) + ')';
+  $('dLess').disabled = DRIVE_MAX <= DRIVE_MIN; $('dMoreBtn').disabled = DRIVE_MAX >= DRIVE_TOP;
+  let used = 0, all = 0, known = 0;
+  document.querySelectorAll('.dinfo').forEach(el => {
+    const id = el.dataset.id, d = DINFO[id];
+    if (!id) { el.textContent = ''; return; }
+    if (!d) { el.textContent = checking ? 'Counting pictures…' : 'Not counted yet'; return; }
+    if (d.error) { el.textContent = '⚠︎ ' + d.error; return; }
+    known++; used += d.shown;
+    if (d.total == null) { el.textContent = (d.name ? d.name + ': ' : '') + n0(d.shown) + ' pictures used. Update the Wallpaper Sync script to see the full count.'; return; }
+    all += d.total;
+    const tot = n0(d.total) + (d.capped ? '+' : '');
+    let note = '';
+    if (d.shown >= d.limit && d.total > d.shown) note = ' · limit reached, the newest ' + n0(d.shown) + ' are used';
+    else if (d.total > d.shown) note = ' · ' + n0(d.total - d.shown) + ' not shared by link';
+    el.innerHTML = '📁 <b>' + esc(d.name || 'Folder') + '</b>: ' + tot + ' pictures · using ' + n0(d.shown) + esc(note);
+  });
+  $('dTotal').textContent = known ? 'In use from Google Drive: ' + n0(used) + ' pictures' + (DRIVE.length > 1 ? ' from ' + DRIVE.length + ' folders' : '') : '';
+}
+let checking = false;
+function checkDrive(fresh) {
+  if (checking || !SYNC || !DRIVE.length) return Promise.resolve();
+  checking = true; drawDriveInfo();
+  return getDrive(fresh).then(list => { putCache('drive', list); if (SRC === 'drive' || SRC === 'mix') pool = []; })
+    .catch(() => {}).then(() => { checking = false; drawDriveInfo(); });
+}
+let limitTimer;
+function setDriveMax(v) {
+  DRIVE_MAX = Math.max(DRIVE_MIN, Math.min(DRIVE_TOP, v)); store.set('driveMax', DRIVE_MAX);
+  dropCache('drive'); drawDriveInfo();
+  clearTimeout(limitTimer); limitTimer = setTimeout(() => checkDrive(), 900);   // wait until the taps stop
+}
+$('dLess').onclick = () => setDriveMax(DRIVE_MAX - DRIVE_STEP);
+$('dMoreBtn').onclick = () => setDriveMax(DRIVE_MAX + DRIVE_STEP);
 $('addDrive').onclick = () => {
   if ($('driveBox').querySelectorAll('.driveIn').length >= 5) return toast('Up to 5 folders');
   $('driveBox').insertAdjacentHTML('beforeend', driveRow('')); $('driveBox').lastElementChild.querySelector('input').focus();
@@ -649,7 +705,8 @@ $('saveDrive').onclick = () => {
     if (!m) { inp.focus(); return toast('Paste the folder link from Google Drive (Share → Copy link)'); }
     if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
   }
-  DRIVE = ids.slice(0, 5); store.set('drive', DRIVE); dropCache('drive'); drawDriveBox();
+  DRIVE = ids.slice(0, 5); store.set('drive', DRIVE); dropCache('drive');
+  Object.keys(DINFO).forEach(k => { if (DRIVE.indexOf(k) < 0) delete DINFO[k]; }); store.set('driveInfo', DINFO); drawDriveBox();
   if (!DRIVE.length) return toast('Removed');
   if (!SYNC) return toast('Saved. Now set up the Wallpaper Sync script above.');
   toast(DRIVE.length === 1 ? 'Saved. Showing your Drive pictures.' : 'Saved ' + DRIVE.length + ' folders. Showing your Drive pictures.');
@@ -658,8 +715,9 @@ $('saveDrive').onclick = () => {
 $('refreshDrive').onclick = () => {
   if (!SYNC || !DRIVE.length) return toast('Add a folder first');
   $('refreshDrive').textContent = 'Looking… (can take up to a minute)';
-  getDrive(true).then(list => { putCache('drive', list); toast(list.length + ' pictures in your Drive folders'); pool = []; })
-    .catch(e => toast(e.message)).then(() => { $('refreshDrive').textContent = 'Look for new pictures now'; });
+  checking = true; drawDriveInfo();
+  getDrive(true).then(list => { putCache('drive', list); toast(list.length + ' pictures in use from your Drive folders'); pool = []; })
+    .catch(e => toast(e.message)).then(() => { checking = false; drawDriveInfo(); $('refreshDrive').textContent = 'Look for new pictures now'; });
 };
 $('closeHelp').onclick = () => { $('help').hidden = true; $('main').hidden = false; $('surprise').hidden = false; drawPickers(); if (!pool.length && TAB === 'new') newSuggestions(); };
 $('saveKeys').onclick = () => {
