@@ -18,6 +18,20 @@
 
 const ALLOWED = { q: 1, categories: 1, sorting: 1, topRange: 1, page: 1, seed: 1 };
 
+// Deleting a Drive picture from the app (moves it to Google Drive's trash). Needs your private delete key.
+function doPost(e) {
+  try {
+    const b = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (b.api !== 'trash') throw new Error('Unknown request');
+    const key = PropertiesService.getScriptProperties().getProperty('DELETE_KEY');
+    if (!key) throw new Error('Deleting is not set up: run showDeleteKey in the Wallpaper Sync script');
+    if (String(b.key || '') !== key) throw new Error('The delete key is not right. Copy it again from the script (showDeleteKey).');
+    return out_(trash_(b.id));
+  } catch (err) {
+    return out_({ error: err.message });
+  }
+}
+
 function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
@@ -289,4 +303,54 @@ function setupDrive() {
   ScriptApp.newTrigger('refreshDriveLists').timeBased().everyHours(2).create();
   refreshDriveLists();
   Logger.log('Done. Drive lists are rebuilt every 2 hours. Now Deploy → Manage deployments → Edit → New version → Deploy.');
+}
+
+/**
+ * Deleting from the app. Only a picture inside one of your shared wallpaper folders (or their subfolders, 2 levels)
+ * can be deleted, and it goes to Google Drive's trash, where you can restore it for 30 days.
+ * Run showDeleteKey once: it makes your private key and shows it in the log. Paste it in the app (⚙︎ → Google Drive).
+ */
+function trash_(fileId) {
+  const id = String(fileId || '').trim();
+  if (!/^[\w-]{15,}$/.test(id)) throw new Error('That is not a Google Drive picture');
+  let file;
+  try { file = DriveApp.getFileById(id); } catch (e) { throw new Error('Picture not found in your Google Drive (maybe already deleted)'); }
+  if (file.isTrashed()) return { ok: true, already: true, folder: '' };
+  if (file.getMimeType().indexOf('image/') !== 0) throw new Error('Only pictures can be deleted from the app');
+  const folders = savedFolders_().map(x => x.id);
+  const inside = findFolder_(file, folders, 3);
+  if (!inside) throw new Error('This picture is not in one of your wallpaper folders, so it was not deleted');
+  file.setTrashed(true);
+  // take it out of the saved lists, so it does not come back before the next rebuild
+  const cache = CacheService.getScriptCache();
+  savedFolders_().forEach(x => {
+    const k = 'gd_' + x.id + '_' + x.max, hit = cache.get(k);
+    if (!hit) return;
+    const r = JSON.parse(hit), n = r.data.length;
+    r.data = r.data.filter(f => f.id !== id);
+    if (r.data.length !== n) { r.total = Math.max(0, (r.total || 1) - 1); cache.put(k, JSON.stringify(r), DRIVE_KEEP); }
+  });
+  return { ok: true, folder: inside };
+}
+// Which of the given folders holds the item (looking up to `depth` levels of parents), or ''.
+function findFolder_(item, ids, depth) {
+  const parents = item.getParents();
+  while (parents.hasNext()) {
+    const f = parents.next();
+    if (ids.indexOf(f.getId()) >= 0) return f.getId();
+    if (depth > 1) { const up = findFolder_(f, ids, depth - 1); if (up) return up; }
+  }
+  return '';
+}
+// Run once from the editor: makes your private delete key (or shows the one you have) in the Execution log.
+function showDeleteKey() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('DELETE_KEY');
+  if (!key) { key = Utilities.getUuid().replace(/-/g, ''); props.setProperty('DELETE_KEY', key); }
+  Logger.log('Your delete key: ' + key + '\nPaste it in the Wallpapers app: ⚙︎ → Your own pictures from Google Drive → Delete key.\nThen Deploy → Manage deployments → Edit → New version → Deploy.');
+}
+// Run if the key was seen by someone else: makes a new one (the old one stops working).
+function newDeleteKey() {
+  PropertiesService.getScriptProperties().deleteProperty('DELETE_KEY');
+  showDeleteKey();
 }

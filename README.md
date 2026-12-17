@@ -52,3 +52,6 @@ Each Drive folder shows when it was counted. Counts older than an hour are redon
 
 ## Version 21 (17 Dec 2026)
 Fix: the phone kept only 400 Drive pictures between visits; it now keeps the whole Drive list.
+
+## Version 22 (17 Dec 2026)
+Delete your own Drive pictures from the app (they go to Google Drive's trash for 30 days). Needs the new WallpaperSync.gs: run showDeleteKey once, paste the key in ⚙︎ → Google Drive → Delete key, and publish a new version.

@@ -63,6 +63,7 @@
   .vbtns { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; }
   .vbtns button { border: none; border-radius: 16px; padding: 15px 0; font-size: 17px; font-weight: 700; background: rgba(0,0,0,.5); color: #fff; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   .vbtns .set { background: var(--accent); color: #1d1300; }
+  .vbtns .sure { background: #d63b3b; }
   .view.hideui .vtop, .view.hideui .vbot, .view.hideui .lock { display: none; }
 
   .card { background: var(--card); border-radius: 18px; padding: 18px; margin-bottom: 12px; }
@@ -107,7 +108,7 @@
   <div class="vbot">
     <div class="credit" id="vCredit"></div>
     <div class="vbtns"><button id="vPrev" aria-label="Previous">‹</button><button class="set" id="vSet">Set as wallpaper</button><button id="vNext" aria-label="Next">›</button></div>
-    <div class="vbtns" style="margin-top:8px;grid-template-columns:1fr"><button id="vFav">♡ Save</button></div>
+    <div class="vbtns" id="vRow2" style="margin-top:8px;grid-template-columns:1fr"><button id="vFav">♡ Save</button><button id="vDel" hidden>🗑 Delete</button></div>
   </div>
 </div>
 
@@ -182,6 +183,8 @@
       </span>
     </div>
     <p id="dTotal" style="font-size:13px;margin:6px 0 10px"></p>
+    <p style="margin:14px 0 6px"><b>Delete key</b> (to delete pictures from the app)<br><span style="font-size:12.5px;color:var(--muted)">In the Wallpaper Sync script, pick <b>showDeleteKey</b> → Run, and copy the key from the log. Deleted pictures go to Google Drive's trash for 30 days.</span></p>
+    <div class="keyrow"><input id="dKey" placeholder="Delete key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <button class="btn plain" id="addDrive" style="margin-bottom:8px">+ Add another folder</button>
     <button class="btn plain" id="saveDrive">Save</button>
     <button class="btn plain" id="refreshDrive" style="margin-top:8px">Look for new pictures now</button>
@@ -200,7 +203,7 @@
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 21</b> · 17 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 22</b> · 17 Dec 2026</p>
   <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Google Earth View, Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Unsplash photographers, picsum.photos, and your own Google Drive pictures. Each picture links to its source.</p>
 </div>
 
@@ -253,6 +256,7 @@ if (!Array.isArray(DRIVE)) DRIVE = DRIVE ? [DRIVE] : [];   // version 13 kept on
 const DRIVE_STEP = 100, DRIVE_MIN = 100, DRIVE_TOP = 1000;  // allowed pictures per folder: 100 to 1,000
 let DRIVE_MAX = store.get('driveMax', 400);
 let DINFO = store.get('driveInfo', {});      // per folder: name, total pictures, pictures used, limit, or an error
+let DKEY = store.get('driveKey', '');        // private key for deleting Drive pictures (from the script's showDeleteKey)
 
 // Older saved photos (before sources existed) were all Picsum.
 function fix(p) { return p && p.full ? p : picsumPhoto({ id: p.id, author: p.author }); }
@@ -583,6 +587,40 @@ function openView(i) {
     ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Open on Wallhaven</a> · artwork belongs to its creators`
     : `Photo: <a href="${esc(p.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(p.author || 'unknown')}</a> · ${srcName}`;
   $('vFav').textContent = favs.some(f => f.id === p.id) ? '♥ Saved' : '♡ Save';
+  // your own Drive pictures can be deleted (to Google Drive's trash)
+  const mine = p.src === 'drive';
+  $('vDel').hidden = !mine; $('vRow2').style.gridTemplateColumns = mine ? '1fr 1fr' : '1fr';
+  resetDel();
+}
+let delTimer;
+function resetDel() { clearTimeout(delTimer); $('vDel').classList.remove('sure'); $('vDel').textContent = '🗑 Delete'; $('vDel').disabled = false; }
+$('vDel').onclick = () => {
+  const p = list[cur]; if (!p || p.src !== 'drive') return;
+  if (!DKEY) { toast('Add your delete key first (⚙︎ → Google Drive)'); $('view').hidden = true; $('openHelp').onclick(); setTimeout(() => $('dKey').scrollIntoView({ block: 'center' }), 60); return; }
+  if (!$('vDel').classList.contains('sure')) {      // first tap asks; the second tap deletes
+    $('vDel').classList.add('sure'); $('vDel').textContent = 'Tap again to delete';
+    delTimer = setTimeout(resetDel, 4000); return;
+  }
+  clearTimeout(delTimer); $('vDel').textContent = 'Deleting…'; $('vDel').disabled = true;
+  deleteDrive(p).then(() => {
+    toast('Moved to Google Drive trash. You can restore it there for 30 days.');
+    if (!list.length) { $('view').hidden = true; showTab(TAB); return; }
+    openView(Math.min(cur, list.length - 1));
+  }).catch(e => { resetDel(); toast(e.message); });
+};
+function deleteDrive(p) {
+  const fileId = p.id.replace(/^gd/, '');
+  return fetch(SYNC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ api: 'trash', key: DKEY, id: fileId }) })
+    .then(r => r.json(), () => { throw new Error('No internet. Try again.'); }).then(d => {
+      if (d.error) throw new Error(d.error);
+      // take it out everywhere in the app
+      const gone = x => x.id !== p.id;
+      pool = pool.filter(gone); list = list.filter(gone); favs = favs.filter(gone); store.set('favs', favs);
+      shown = Math.min(shown, pool.length);
+      const c = getCache('drive'); if (c) putCache('drive', c.d.filter(gone));
+      const f = DINFO[d.folder]; if (f && !d.already) { f.total = Math.max(0, (f.total || 1) - 1); f.shown = Math.max(0, f.shown - 1); store.set('driveInfo', DINFO); }
+      return d;
+    });
 }
 $('vClose').onclick = () => { $('view').hidden = true; showTab(TAB); };
 $('vPrev').onclick = () => openView((cur - 1 + list.length) % list.length);
@@ -649,6 +687,7 @@ $('saveSync').onclick = () => {
 const driveRow = (v, id) => `<div class="keyrow" style="margin-bottom:2px"><input class="driveIn" placeholder="Google Drive folder link" value="${esc(v)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
   <div class="dinfo" data-id="${esc(id || '')}" style="font-size:12.5px;color:var(--muted);margin:0 2px 10px"></div>`;
 function drawDriveBox() {
+  $('dKey').value = DKEY;
   $('driveBox').innerHTML = (DRIVE.length ? DRIVE.map(id => driveRow('https://drive.google.com/drive/folders/' + id, id)) : [driveRow('', '')]).join('');
   $('addDrive').hidden = DRIVE.length >= 5;
   drawDriveInfo();
@@ -700,6 +739,7 @@ function setDriveMax(v) {
   dropCache('drive'); drawDriveInfo();
   clearTimeout(limitTimer); limitTimer = setTimeout(() => checkDrive(), 900);   // wait until the taps stop
 }
+$('dKey').onchange = () => { DKEY = $('dKey').value.trim(); store.set('driveKey', DKEY); toast(DKEY ? 'Delete key saved' : 'Delete key removed'); };
 $('dLess').onclick = () => setDriveMax(DRIVE_MAX - DRIVE_STEP);
 $('dMoreBtn').onclick = () => setDriveMax(DRIVE_MAX + DRIVE_STEP);
 $('addDrive').onclick = () => {
