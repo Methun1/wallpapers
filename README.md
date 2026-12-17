@@ -46,3 +46,6 @@ Removed sources: Openverse, The Met, Paintings (Art Institute of Chicago) and Wi
 
 ## Version 19 (16 Dec 2026)
 Settings show each Drive folder's picture count and how many are used, and a − / + control for pictures per folder (100 to 1,000, default 400). Needs the new WallpaperSync.gs (published as a new version).
+
+## Version 20 (17 Dec 2026)
+Each Drive folder shows when it was counted. Counts older than an hour are redone from Google Drive when settings open.

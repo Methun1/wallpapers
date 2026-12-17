@@ -200,7 +200,7 @@
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 19</b> · 16 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 20</b> · 17 Dec 2026</p>
   <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Google Earth View, Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Unsplash photographers, picsum.photos, and your own Google Drive pictures. Each picture links to its source.</p>
 </div>
 
@@ -652,10 +652,18 @@ function drawDriveBox() {
   $('driveBox').innerHTML = (DRIVE.length ? DRIVE.map(id => driveRow('https://drive.google.com/drive/folders/' + id, id)) : [driveRow('', '')]).join('');
   $('addDrive').hidden = DRIVE.length >= 5;
   drawDriveInfo();
-  // folders not checked yet, or checked with another limit: ask now (the script answers from its saved list when it can)
-  if (SYNC && DRIVE.some(id => !DINFO[id] || DINFO[id].error || (DINFO[id].limit && DINFO[id].limit !== DRIVE_MAX))) checkDrive();
+  // folders not counted yet, counted with another limit, or counted more than an hour ago: count again now.
+  // An old count is redone from Google Drive itself (fresh), so pictures added since then are included.
+  if (!SYNC) return;
+  const old = DRIVE.some(id => DINFO[id] && !DINFO[id].error && Date.now() - (DINFO[id].at || 0) > 3600e3);
+  if (old) checkDrive(true);
+  else if (DRIVE.some(id => !DINFO[id] || DINFO[id].error || (DINFO[id].limit && DINFO[id].limit !== DRIVE_MAX))) checkDrive();
 }
 const n0 = n => Number(n).toLocaleString('en');
+function ago(t) {
+  const m = Math.round((Date.now() - (t || 0)) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago';
+}
 function drawDriveInfo() {
   if (!$('dLimit')) return;
   $('dLimit').textContent = n0(DRIVE_MAX);
@@ -674,7 +682,8 @@ function drawDriveInfo() {
     let note = '';
     if (d.shown >= d.limit && d.total > d.shown) note = ' · limit reached, the newest ' + n0(d.shown) + ' are used';
     else if (d.total > d.shown) note = ' · ' + n0(d.total - d.shown) + ' not shared by link';
-    el.innerHTML = '📁 <b>' + esc(d.name || 'Folder') + '</b>: ' + tot + ' pictures · using ' + n0(d.shown) + esc(note);
+    el.innerHTML = '📁 <b>' + esc(d.name || 'Folder') + '</b>: ' + tot + ' pictures · using ' + n0(d.shown) + esc(note) +
+      '<br><span style="opacity:.75">' + (checking ? 'Counting again…' : 'Counted ' + ago(d.at)) + '</span>';
   });
   $('dTotal').textContent = known ? 'In use from Google Drive: ' + n0(used) + ' pictures' + (DRIVE.length > 1 ? ' from ' + DRIVE.length + ' folders' : '') : '';
 }
