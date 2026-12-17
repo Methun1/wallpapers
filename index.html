@@ -200,7 +200,7 @@
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 20</b> · 17 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 21</b> · 17 Dec 2026</p>
   <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Google Earth View, Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Unsplash photographers, picsum.photos, and your own Google Drive pictures. Each picture links to its source.</p>
 </div>
 
@@ -387,7 +387,7 @@ function getDrive(fresh) {
 const MIX_WAIT = 4000, KEEP = { drive: 6 * 3600e3 }, KEEP_DEFAULT = 3 * 3600e3, REFRESH_AFTER = 15 * 60e3;
 const cacheKey = k => 'mc-' + k;
 function getCache(k) { try { const v = JSON.parse(localStorage.getItem(cacheKey(k)) || 'null'); return v && Array.isArray(v.d) ? v : null; } catch (e) { return null; } }
-function putCache(k, d) { if (!d || !d.length) return; const v = JSON.stringify({ t: Date.now(), d: d.slice(0, 400) });
+function putCache(k, d) { if (!d || !d.length) return; const v = JSON.stringify({ t: Date.now(), d: d.slice(0, k === 'drive' ? 5000 : 400) });   // your Drive list is kept whole
   try { localStorage.setItem(cacheKey(k), v); } catch (e) { try { Object.keys(localStorage).filter(x => x.startsWith('mc-')).forEach(x => localStorage.removeItem(x)); localStorage.setItem(cacheKey(k), v); } catch (e2) {} } }
 function dropCache(k) { try { Object.keys(localStorage).filter(x => x === cacheKey(k) || x.startsWith(cacheKey(k) + ':')).forEach(x => localStorage.removeItem(x)); } catch (e) {} }
 const busy = {};

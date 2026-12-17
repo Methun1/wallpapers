@@ -49,3 +49,6 @@ Settings show each Drive folder's picture count and how many are used, and a −
 
 ## Version 20 (17 Dec 2026)
 Each Drive folder shows when it was counted. Counts older than an hour are redone from Google Drive when settings open.
+
+## Version 21 (17 Dec 2026)
+Fix: the phone kept only 400 Drive pictures between visits; it now keeps the whole Drive list.
