@@ -26,7 +26,7 @@ function doPost(e) {
     const key = PropertiesService.getScriptProperties().getProperty('DELETE_KEY');
     if (!key) throw new Error('Deleting is not set up: run showDeleteKey in the Wallpaper Sync script');
     if (String(b.key || '') !== key) throw new Error('The delete key is not right. Copy it again from the script (showDeleteKey).');
-    return out_(trash_(b.id));
+    return out_(trash_(b.id, b.folders));
   } catch (err) {
     return out_({ error: err.message });
   }
@@ -35,6 +35,7 @@ function doPost(e) {
 function doGet(e) {
   const p = (e && e.parameter) || {};
   try {
+    if (p.api === 'ping') return out_({ ok: true, del: true });     // lets the app check which version is published
     if (p.api === 'bing') return out_(bing_());
     if (p.api === 'wiki') return out_(wiki_());
     if (p.api === 'alpha') return out_(alpha_(p));
@@ -241,10 +242,13 @@ function drive_(folderId, fresh, max) {
   const id = String(folderId || '').trim(), lim = driveMax_(max);
   if (!/^[\w-]{15,}$/.test(id)) throw new Error('That is not a Google Drive folder link');
   const cache = CacheService.getScriptCache(), key = 'gd_' + id + '_' + lim;
-  if (!fresh) { const hit = cache.get(key); if (hit) return JSON.parse(hit); }
+  if (!fresh) { const hit = cache.get(key); if (hit) { rememberFolder_(id, lim); return JSON.parse(hit); } }
   let folder;
   try { folder = DriveApp.getFolderById(id); } catch (e) { throw new Error('Folder not found in your Google Drive'); }
-  if (!isPublic_(folder)) throw new Error('Share the folder first: in Google Drive → Share → General access → "Anyone with the link" (Viewer)');
+  let shared;
+  try { const a = folder.getSharingAccess(); shared = a === DriveApp.Access.ANYONE_WITH_LINK || a === DriveApp.Access.ANYONE; }
+  catch (e) { throw new Error('Google Drive did not answer, try again in a minute'); }       // a passing error, not "not shared"
+  if (!shared) throw new Error('Share the folder first: in Google Drive → Share → General access → "Anyone with the link" (Viewer)');
   rememberFolder_(id, lim);
   // 1. every picture in the folder and 2 levels of subfolders (up to 2,000), newest first
   const all = [], t0 = Date.now();
@@ -286,14 +290,19 @@ function savedFolders_() {
   return raw.map(x => typeof x === 'string' ? { id: x, max: DRIVE_MAX } : x);   // older versions kept only the id
 }
 function rememberFolder_(id, max) {
-  const list = savedFolders_().filter(x => x.id !== id);              // the latest limit for a folder wins
+  const saved = savedFolders_();
+  if (saved.some(x => x.id === id && x.max === max)) return;          // already known: nothing to write
+  const list = saved.filter(x => x.id !== id);                        // the latest limit for a folder wins
   list.unshift({ id: id, max: max });
   PropertiesService.getScriptProperties().setProperty('DRIVE_FOLDERS', JSON.stringify(list.slice(0, 10)));
 }
 // Runs every 2 hours (set up by setupDrive): rebuilds each folder's list so the app never waits for it.
 function refreshDriveLists() {
   const keep = [];
-  savedFolders_().forEach(x => { try { drive_(x.id, true, x.max); keep.push(x); } catch (e) { Logger.log(x.id + ': ' + e.message); } });
+  savedFolders_().forEach(x => {
+    try { drive_(x.id, true, x.max); keep.push(x); }
+    catch (e) { Logger.log(x.id + ': ' + e.message); if (!/not found|Share the folder first/.test(e.message)) keep.push(x); }   // a passing error keeps it
+  });
   PropertiesService.getScriptProperties().setProperty('DRIVE_FOLDERS', JSON.stringify(keep.slice(0, 10)));   // forget deleted or unshared folders
 }
 // Run once from the editor.
@@ -310,7 +319,7 @@ function setupDrive() {
  * can be deleted, and it goes to Google Drive's trash, where you can restore it for 30 days.
  * Run showDeleteKey once: it makes your private key and shows it in the log. Paste it in the app (⚙︎ → Google Drive).
  */
-function trash_(fileId) {
+function trash_(fileId, appFolders) {
   const id = String(fileId || '').trim();
   if (!/^[\w-]{15,}$/.test(id)) throw new Error('That is not a Google Drive picture');
   let file;
@@ -318,6 +327,11 @@ function trash_(fileId) {
   if (file.isTrashed()) return { ok: true, already: true, folder: '' };
   if (file.getMimeType().indexOf('image/') !== 0) throw new Error('Only pictures can be deleted from the app');
   const folders = savedFolders_().map(x => x.id);
+  (Array.isArray(appFolders) ? appFolders : []).slice(0, 10).forEach(fid => {       // the folders set in the app
+    fid = String(fid || '');
+    if (!/^[\w-]{15,}$/.test(fid) || folders.indexOf(fid) >= 0) return;
+    try { if (isPublic_(DriveApp.getFolderById(fid))) folders.push(fid); } catch (e) {}
+  });
   const inside = findFolder_(file, folders, 3);
   if (!inside) throw new Error('This picture is not in one of your wallpaper folders, so it was not deleted');
   file.setTrashed(true);

@@ -203,7 +203,7 @@
     <h2>New wallpaper every morning (optional)</h2>
     <p>Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b>, pick a time, <b>Run Immediately</b> → add <b>Run Shortcut</b> → <b>Set Wallpaper</b>, with the input set to the text <code>https://picsum.photos/<span id="autoSize"></span></code>. Each morning that address gives a different photo.</p>
   </div>
-  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 22</b> · 17 Dec 2026</p>
+  <p style="color:var(--muted);font-size:12.5px;text-align:center"><b>Version 24</b> · 17 Dec 2026</p>
   <p style="color:var(--muted);font-size:12.5px;text-align:center">Photos: Google Earth View, Wallpapers.com (personal use, each links to its page), Bing daily pictures (© their owners), NASA Image Library (public domain), Unsplash photographers, picsum.photos, and your own Google Drive pictures. Each picture links to its source.</p>
 </div>
 
@@ -608,10 +608,18 @@ $('vDel').onclick = () => {
     openView(Math.min(cur, list.length - 1));
   }).catch(e => { resetDel(); toast(e.message); });
 };
+// The delete request got no usable answer: find out why, so the message says what to do.
+function whyNoAnswer() {
+  if (!navigator.onLine) throw new Error('No internet. Try again.');
+  return fetch(SYNC + '?api=ping').then(r => r.json()).then(d => {
+    if (d && d.del) throw new Error('The Wallpaper Sync script did not answer. Try again in a minute.');
+    throw new Error('Publish the new Wallpaper Sync version: Deploy → Manage deployments → ✏️ → Version: New version → Deploy.');
+  }, e => { if (/Publish|did not answer/.test(e.message)) throw e; throw new Error('Could not reach the Wallpaper Sync script. Check its address in ⚙︎.'); });
+}
 function deleteDrive(p) {
   const fileId = p.id.replace(/^gd/, '');
-  return fetch(SYNC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ api: 'trash', key: DKEY, id: fileId }) })
-    .then(r => r.json(), () => { throw new Error('No internet. Try again.'); }).then(d => {
+  return fetch(SYNC, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ api: 'trash', key: DKEY, id: fileId, folders: DRIVE }) })
+    .then(r => r.json()).catch(() => whyNoAnswer()).then(d => {
       if (d.error) throw new Error(d.error);
       // take it out everywhere in the app
       const gone = x => x.id !== p.id;

@@ -55,3 +55,6 @@ Fix: the phone kept only 400 Drive pictures between visits; it now keeps the who
 
 ## Version 22 (17 Dec 2026)
 Delete your own Drive pictures from the app (they go to Google Drive's trash for 30 days). Needs the new WallpaperSync.gs: run showDeleteKey once, paste the key in ⚙︎ → Google Drive → Delete key, and publish a new version.
+
+## Version 24 (17 Dec 2026)
+Fix: Delete could say a picture was not in your wallpaper folders when the script had lost its folder list. The app now sends its folders with the delete, and the script no longer forgets folders after a passing Google error.
